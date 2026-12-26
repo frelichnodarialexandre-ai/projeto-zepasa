@@ -345,22 +345,61 @@ public final class FactoryMap {
         addSolidBox(S, TextureManager.TEX_BRICK, -24.5f, Y, -26.5f, 24.5f, Y + 6.5f, -25.5f, 0.25f, 0.9f);
         addSolidBox(S, TextureManager.TEX_BRICK, -24.5f, Y, 27.5f, 24.5f, Y + 4.5f, 28.5f, 0.25f, 0.9f);
 
-        // Iconic ZEPASA Front Facade wall at Z = 16 (with wide broken entrance at X = -4..4 and broken windows!)
-        addSolidBox(S, TextureManager.TEX_BRICK, -23.5f, Y, 15.6f, -4.0f, Y + 6.2f, 16.4f, 0.25f, 0.95f);
-        addSolidBox(S, TextureManager.TEX_BRICK, 4.0f, Y, 15.6f, 23.5f, Y + 6.2f, 16.4f, 0.25f, 0.95f);
-        addSolidBox(S, TextureManager.TEX_CONCRETE, -4.5f, Y + 3.8f, 15.4f, 4.5f, Y + 6.2f, 16.6f, 0.25f, 0.95f);
-        // Giant ZEPASA signage above entrance (inspired by Reference Photo 2!)
-        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 4.9f, 16.7f, 6.2f, 2.0f, 0, 1.0f);
-        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 3.2f, 15.3f, 3.6f, 1.8f, 1, 0.95f);
+        // Iconic 3-story ZEPASA Front Facade wall at Z = 16 (Reference Photo 2: broken industrial windows, concrete pilasters, fire escapes!)
+        addSolidBox(S, TextureManager.TEX_WINDOW_WALL, -23.5f, Y, 15.6f, -4.0f, Y + 6.4f, 16.4f, 0.22f, 0.96f);
+        addSolidBox(S, TextureManager.TEX_WINDOW_WALL, 4.0f, Y, 15.6f, 23.5f, Y + 6.4f, 16.4f, 0.22f, 0.96f);
+        // Upper exterior stories visible from front yard!
+        addVisualBox(S, TextureManager.TEX_WINDOW_WALL, -23.5f, Y + 6.4f, 15.6f, 23.5f, Y + 17.5f, 16.4f, 0.20f, 0.92f);
+        // Vertical concrete pilasters framing the facade
+        for (float px = -22f; px <= 22.1f; px += 8.8f) {
+            addVisualBox(S, TextureManager.TEX_CONCRETE, px - 0.55f, Y, 15.5f, px + 0.55f, Y + 17.8f, 16.75f, 0.25f, 0.95f);
+        }
+        // Exterior rusty iron fire-escape balconies on facade (Reference Photo 2!)
+        for (float fy : new float[]{Y + 6.2f, Y + 11.4f}) {
+            addVisualBox(S, TextureManager.TEX_RUST, -17.5f, fy, 16.4f, -11.5f, fy + 0.22f, 18.2f, 0.5f, 0.88f);
+            addVisualBox(S, TextureManager.TEX_RUST, -17.5f, fy + 0.9f, 18.1f, -11.5f, fy + 1.05f, 18.25f, 0.5f, 0.85f);
+            addVisualBox(S, TextureManager.TEX_RUST, 11.5f, fy, 16.4f, 17.5f, fy + 0.22f, 18.2f, 0.5f, 0.88f);
+            addVisualBox(S, TextureManager.TEX_RUST, 11.5f, fy + 0.9f, 18.1f, 17.5f, fy + 1.05f, 18.25f, 0.5f, 0.85f);
+        }
+        // Entrance portico canopy + concrete pillars
+        addSolidBox(S, TextureManager.TEX_CONCRETE, -4.6f, Y + 3.8f, 15.2f, 4.6f, Y + 5.0f, 18.4f, 0.25f, 0.95f);
+        addSolidBox(S, TextureManager.TEX_CONCRETE, -4.4f, Y, 17.6f, -3.7f, Y + 3.8f, 18.3f, 0.3f, 0.92f);
+        addSolidBox(S, TextureManager.TEX_CONCRETE, 3.7f, Y, 17.6f, 4.4f, Y + 3.8f, 18.3f, 0.3f, 0.92f);
+        // Giant ZEPASA signage above entrance & upper facade
+        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 9.2f, 16.82f, 10.5f, 3.4f, 0, 1.0f);
+        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 3.2f, 15.2f, 3.8f, 1.8f, 1, 0.95f);
 
-        // Extraction Van / Escape Gate in the Front Yard (Z = 24.5)
-        addSolidBox(S, TextureManager.TEX_RUST, -3.2f, Y, 24.8f, 3.2f, Y + 2.5f, 27.0f, 0.4f, 0.95f);
-        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 1.6f, 24.72f, 2.4f, 1.1f, 1, 1.0f);
-        // Rusted abandoned cars in yard (like Reference Photo 2!)
-        addSolidBox(S, TextureManager.TEX_RUST, -15f, Y, 20f, -10.5f, Y + 1.3f, 22.2f, 0.5f, 0.85f);
-        addSolidBox(S, TextureManager.TEX_RUST, -14f, Y + 1.3f, 20.2f, -11.5f, Y + 2.0f, 22.0f, 0.5f, 0.9f);
-        addSolidBox(S, TextureManager.TEX_RUST, 10.5f, Y, 20.5f, 15.2f, Y + 1.3f, 22.7f, 0.5f, 0.85f);
-        addSolidBox(S, TextureManager.TEX_RUST, 11.4f, Y + 1.3f, 20.7f, 14.0f, Y + 2.0f, 22.5f, 0.5f, 0.9f);
+        // Detailed 3D Armored Extraction Van in the Front Yard (Z = 25.0)
+        addSolidBox(S, TextureManager.TEX_RUST, -3.2f, Y + 0.45f, 24.4f, 1.6f, Y + 2.45f, 26.8f, 0.4f, 0.95f); // cargo body
+        addSolidBox(S, TextureManager.TEX_RUST, 1.6f, Y + 0.45f, 24.5f, 3.3f, Y + 1.65f, 26.7f, 0.4f, 0.92f);  // front hood
+        addSolidBox(S, TextureManager.TEX_CONCRETE, 1.4f, Y + 1.60f, 24.6f, 2.3f, Y + 2.32f, 26.6f, 0.5f, 0.72f); // windshield cab
+        // 4 Van wheels
+        for (float wx : new float[]{-2.2f, 2.3f}) {
+            for (float wz : new float[]{24.35f, 26.85f}) {
+                builders[S][TextureManager.TEX_SUBSOIL].addCylinderY(wx, Y, wz, 0.45f, 0.32f, 8, 0.45f);
+            }
+        }
+        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(-0.8f, Y + 1.55f, 24.34f, 2.4f, 1.1f, 1, 1.0f);
+
+        // Detailed 3D Rusted Abandoned Cars in yard (body, cabin, raised open hood, 4 wheels — Reference Photo 2!)
+        float[][] carPos = {{-13.5f, 21.0f}, {13.0f, 21.5f}};
+        for (float[] cp : carPos) {
+            float cx = cp[0], cz = cp[1];
+            addSolidBox(S, TextureManager.TEX_RUST, cx - 2.3f, Y + 0.35f, cz - 1.0f, cx + 2.3f, Y + 1.15f, cz + 1.0f, 0.45f, 0.88f);
+            addSolidBox(S, TextureManager.TEX_RUST, cx - 1.0f, Y + 1.15f, cz - 0.88f, cx + 1.1f, Y + 1.85f, cz + 0.88f, 0.5f, 0.92f);
+            // Open engine hood angled up on one car
+            addVisualBox(S, TextureManager.TEX_RUST, cx - 2.2f, Y + 1.15f, cz - 0.85f, cx - 1.0f, Y + 1.95f, cz - 0.75f, 0.5f, 0.90f);
+            for (float wx : new float[]{cx - 1.45f, cx + 1.45f}) {
+                for (float wz : new float[]{cz - 1.05f, cz + 1.05f}) {
+                    builders[S][TextureManager.TEX_SUBSOIL].addCylinderY(wx, Y, wz, 0.36f, 0.25f, 7, 0.42f);
+                }
+            }
+        }
+
+        // Exposed industrial ceiling beams inside Ground Lobby
+        for (float bz = -20f; bz <= 12f; bz += 8f) {
+            addVisualBox(S, TextureManager.TEX_RUST, -23.5f, Y + 5.7f, bz - 0.35f, 23.5f, Y + 6.4f, bz + 0.35f, 0.3f, 0.72f);
+        }
 
         // Ground interior columns & partition walls creating stealth patrol lanes
         float[] colX = {-12f, 0f, 12f};
@@ -573,13 +612,24 @@ public final class FactoryMap {
         builders[S][TextureManager.TEX_RUST].addPipeX(8.5f, 10.2f, Y - 0.12f, 5.2f, 0.52f, 7, 0.8f);
 
         // === 3. "LABORATÓRIO" CÂMARAS A VÁCUO (West/South-West Subsoil: X = -23.5..-11, Z = 0..12) ===
-        // Rusty wall with iconic "LABORATÓRIO" plaque (inspired by Reference Photo 1!)
+        // Rusty wall with iconic "LABORATÓRIO" plaque + rusty bolted iron door frame + hanging cage lamp (Reference Photo 1!)
         addSolidBox(S, TextureManager.TEX_SUBSOIL, -11.6f, Y, -2f, -11.0f, Y + 5.2f, 2.5f, 0.3f, 0.82f);
         addSolidBox(S, TextureManager.TEX_SUBSOIL, -11.6f, Y, 5.2f, -11.0f, Y + 5.2f, 9.0f, 0.3f, 0.82f);
         addSolidBox(S, TextureManager.TEX_SUBSOIL, -11.6f, Y + 3.2f, 2.5f, -11.0f, Y + 5.2f, 5.2f, 0.3f, 0.82f);
-        builders[S][TextureManager.TEX_SIGN_LAB].addSign(-10.92f, Y + 4.0f, 3.85f, 2.8f, 1.3f, 2, 1.0f);
+        // Heavy iron doorway frame & ajar rusted iron door leaf
+        addVisualBox(S, TextureManager.TEX_RUST, -11.7f, Y, 2.45f, -10.9f, Y + 3.2f, 2.65f, 0.5f, 0.88f);
+        addVisualBox(S, TextureManager.TEX_RUST, -11.7f, Y, 5.05f, -10.9f, Y + 3.2f, 5.25f, 0.5f, 0.88f);
+        addVisualBox(S, TextureManager.TEX_RUST, -11.7f, Y + 3.05f, 2.45f, -10.9f, Y + 3.25f, 5.25f, 0.5f, 0.88f);
+        addVisualBox(S, TextureManager.TEX_RUST, -12.9f, Y, 2.55f, -11.3f, Y + 3.05f, 2.75f, 0.45f, 0.90f); // swung-open rusty door
+        // Hanging cage lamp rod & metal cage right over "LABORATÓRIO" door
+        builders[S][TextureManager.TEX_RUST].addCylinderY(-9.6f, Y + 3.9f, 3.85f, 0.04f, 1.7f, 6, 0.8f);
+        builders[S][TextureManager.TEX_GOLD].addCylinderY(-9.6f, Y + 3.55f, 3.85f, 0.16f, 0.35f, 8, 1.45f);
+        builders[S][TextureManager.TEX_SIGN_LAB].addSign(-10.92f, Y + 4.15f, 3.85f, 3.0f, 1.35f, 2, 1.0f);
+        // Overhead corroded industrial pipes running across Subsoil ceiling
+        builders[S][TextureManager.TEX_RUST].addPipeX(-22f, 22f, Y + 4.7f, -4f, 0.24f, 7, 0.82f);
+        builders[S][TextureManager.TEX_RUST].addPipeX(-22f, 22f, Y + 4.9f, 6f, 0.20f, 7, 0.82f);
         // Hanging Lab Cage Lamp light right above "LABORATÓRIO" door (Reference Photo 1!)
-        staticLights.add(new PointLight(-9.5f, Y + 3.8f, 3.85f, 1.25f, 0.88f, 0.42f, S, true));
+        staticLights.add(new PointLight(-9.5f, Y + 3.6f, 3.85f, 1.55f, 1.05f, 0.48f, S, true));
 
         // 2 Sealed Vacuum Chambers inside Lab (holding Cores IDs 40 and 41)
         vacuumChambers.add(new VacuumChamber(0, -19.5f, Y, 3.0f, 40));

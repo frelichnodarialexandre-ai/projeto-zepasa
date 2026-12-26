@@ -94,9 +94,10 @@ public final class LootItem {
             case TYPE_RELOGIO_OURO: return TextureManager.TEX_GOLD;
             case TYPE_COMPUTADOR: return TextureManager.TEX_COMPUTER;
             case TYPE_NUCLEO_VACUO: return TextureManager.TEX_FROST;
-            case TYPE_FOSSIL_RARO: return TextureManager.TEX_GOLD;
+            case TYPE_FOSSIL_RARO: return TextureManager.TEX_FOSSIL;
             case TYPE_PECA_INDUSTRIAL: return TextureManager.TEX_RUST;
             case TYPE_EQ_GEIGER: return TextureManager.TEX_SIGN_LAB;
+            case TYPE_EQ_FILTRO: return TextureManager.TEX_FROST;
             default: return TextureManager.TEX_RUST;
         }
     }

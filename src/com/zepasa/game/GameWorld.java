@@ -256,22 +256,22 @@ public final class GameWorld {
             ct.loreCollected = false;
         }
 
-        // Reset players
+        // Reset players (safely in the exterior front yard facing the Zepasa entrance!)
         for (int i = 0; i < MAX_PLAYERS; i++) {
             PlayerState p = players[i];
             p.active = (i == localId) || (multiplayer && i == 0);
             p.status = STATUS_ALIVE;
-            p.x = -3.0f + i * 2.0f;
+            p.x = (i == 0) ? 0.0f : (-2.5f + i * 1.8f);
             p.y = FactoryMap.Y_GROUND + 0.05f;
-            p.z = 21.5f; // Front yard near Extraction Van & Entrance
+            p.z = 21.8f; // Safe Zone yard near Extraction Van & Entrance
             p.vx = p.vy = p.vz = 0f;
-            p.yawDeg = 180f; // Looking toward ZEPASA facade (-Z)
+            p.yawDeg = 180f; // Looking straight at ZEPASA facade (-Z)
             p.pitchDeg = 0f;
             p.crouching = false;
             p.sprinting = false;
             p.stealthWalk = false;
-            p.hasFlashlight = (i == 0); // Limited flashlights: P0 starts with 1, others grab from Locker Room!
-            p.flashlightOn = (i == 0);
+            p.hasFlashlight = (i == 0);
+            p.flashlightOn = false; // Off by default in sunlit yard so Police aren't instantly alerted!
             p.hasGeiger = false;
             p.geigerOn = false;
             p.filterCount = 1;
@@ -384,15 +384,12 @@ public final class GameWorld {
         final float YU = FactoryMap.Y_UPPER;
         final float YS = FactoryMap.Y_SUBSOIL;
 
-        // === POLÍCIA (3 officers — APENAS TÉRREO!) ===
+        // === POLÍCIA (2 patrulhas APENAS no interior do Térreo — NUNCA no pátio de spawn!) ===
         enemies.add(new EnemyState(0, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
-                {-8f, YG, 10f}, {8f, YG, 10f}, {8f, YG, -6f}, {-8f, YG, -6f}
+                {10f, YG, 2f}, {10f, YG, -12f}, {-4f, YG, -12f}, {-4f, YG, 2f}
         }));
         enemies.add(new EnemyState(1, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
-                {14f, YG, 4f}, {14f, YG, -16f}, {-6f, YG, -18f}, {-6f, YG, 2f}
-        }));
-        enemies.add(new EnemyState(2, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
-                {-14f, YG, 18.5f}, {14f, YG, 18.5f}, {10f, YG, 12f}, {-10f, YG, 12f}
+                {-12f, YG, -18f}, {12f, YG, -18f}, {12f, YG, -6f}, {-10f, YG, -6f}
         }));
 
         // === COBRAS (5 snakes — ANDARES SUPERIORES!) ===
@@ -417,8 +414,8 @@ public final class GameWorld {
         for (int i = 0; i < enemies.size(); i++) {
             EnemyState e = enemies.get(i);
             if (e.aiState == AI_FROZEN) continue;
-            // Police ONLY react on Ground Floor (or massive collapses crashing onto Ground)
-            if (e.kind == ENEMY_POLICE && sec != FactoryMap.SECTOR_GROUND) continue;
+            // Police ONLY react inside Ground Floor interior (never in exterior Safe Yard Z > 15.2f!)
+            if (e.kind == ENEMY_POLICE && (sec != FactoryMap.SECTOR_GROUND || z > 15.2f)) continue;
             // Creatures ONLY react in Subsoil (or right at subsoil stair mouth)
             if (e.kind == ENEMY_CREATURE && sec != FactoryMap.SECTOR_SUBSOIL) continue;
             // Snakes ONLY react on Upper Floor to close vibrations
@@ -1196,56 +1193,75 @@ public final class GameWorld {
     }
 
     private void updatePoliceAI(EnemyState e, float dt, PlayerState lp) {
-        // Vision check against ALIVE players on Ground Floor ONLY
+        // Vision check against ALIVE players INSIDE the Ground Floor (Z < 15.2f — Front Yard is a SAFE ZONE!)
         for (PlayerState p : players) {
             if (!p.active || p.status != STATUS_ALIVE || p.getSector() != FactoryMap.SECTOR_GROUND) continue;
+            if (p.z > 15.2f) continue; // Safe exterior front yard!
             float d = Math3D.dist(e.x, e.y, e.z, p.x, p.y, p.z);
-            float sightRange = p.flashlightOn ? 18.5f : (p.crouching ? 8.0f : 12.5f);
+            float sightRange = p.flashlightOn ? 14.5f : (p.crouching ? 6.2f : 9.8f);
             if (d < sightRange) {
                 float dx = (p.x - e.x) / Math.max(d, 0.01f);
                 float dz = (p.z - e.z) / Math.max(d, 0.01f);
                 float fx = (float) Math.sin(e.yawDeg * Math3D.DEG2RAD);
                 float fz = (float) Math.cos(e.yawDeg * Math3D.DEG2RAD);
                 float dot = dx * fx + dz * fz;
-                if ((dot > 0.45f || d < 3.5f) && !map.isOccluded(e.x, e.y + 1.5f, e.z, p.x, p.y + p.getEyeHeight(), p.z)) {
-                    if (e.aiState != AI_CHASE) {
+                if ((dot > 0.55f || d < 2.6f) && !map.isOccluded(e.x, e.y + 1.5f, e.z, p.x, p.y + p.getEyeHeight(), p.z)) {
+                    if (e.aiState == AI_PATROL) {
+                        // Progressive suspicion: investigate first & warn player instead of instant unfair chase!
+                        e.aiState = AI_INVESTIGATE;
+                        e.targetX = p.x; e.targetY = p.y; e.targetZ = p.z;
+                        e.stateTimer = 4.5f;
+                        e.attackCooldown = 1.2f; // Grace timer before full chase!
+                        if (p.id == localPlayerId) {
+                            showBanner("⚠ POLÍCIA TE VIU! Esconda-se ou desligue a lanterna!", 2.2f);
+                        }
+                    } else if (e.aiState == AI_INVESTIGATE && e.attackCooldown <= 0f) {
+                        e.aiState = AI_CHASE;
+                        e.targetPlayerId = p.id;
+                        e.targetX = p.x; e.targetY = p.y; e.targetZ = p.z;
+                        e.stateTimer = 7.0f;
+                        e.attackCooldown = 1.1f; // Brief grace before cuffs lock!
                         p.policeAlerts++;
                         if (e.alertSoundCooldown <= 0f) {
-                            e.alertSoundCooldown = 4.0f;
-                            audio.play3D(AudioEngine.SFX_POLICE_ALERT, e.x, e.y, e.z, lp.x, lp.y, lp.z, 32f, 1.0f);
+                            e.alertSoundCooldown = 5.0f;
+                            audio.play3D(AudioEngine.SFX_POLICE_ALERT, e.x, e.y, e.z, lp.x, lp.y, lp.z, 28f, 0.90f);
                         }
-                        if (p.id == localPlayerId) showBanner("POLÍCIA AVISTOU VOCÊ! Reforços chamados no rádio!", 3.0f);
-                        // Call backup from other Police officers on Ground Floor!
+                        if (p.id == localPlayerId) showBanner("POLÍCIA EM PERSEGUIÇÃO! Corra para fora ou suba as escadas!", 2.8f);
                         for (EnemyState other : enemies) {
-                            if (other.kind == ENEMY_POLICE && other.id != e.id) {
+                            if (other.kind == ENEMY_POLICE && other.id != e.id && other.aiState == AI_PATROL) {
                                 other.aiState = AI_INVESTIGATE;
                                 other.targetX = p.x; other.targetY = p.y; other.targetZ = p.z;
-                                other.stateTimer = 9.0f;
+                                other.stateTimer = 6.5f;
                             }
                         }
+                    } else if (e.aiState == AI_CHASE) {
+                        e.targetPlayerId = p.id;
+                        e.targetX = p.x; e.targetY = p.y; e.targetZ = p.z;
+                        e.stateTimer = 6.5f;
                     }
-                    e.aiState = AI_CHASE;
-                    e.targetPlayerId = p.id;
-                    e.targetX = p.x; e.targetY = p.y; e.targetZ = p.z;
-                    e.stateTimer = 8.0f;
                 }
             }
         }
 
-        float speed = (e.aiState == AI_CHASE) ? 5.15f : (e.aiState == AI_INVESTIGATE ? 3.5f : 2.3f);
+        // Balanced speed: slower than player walk (4.6) & sprint (6.75) so escaping is ALWAYS fair & fun!
+        float speed = (e.aiState == AI_CHASE) ? 3.85f : (e.aiState == AI_INVESTIGATE ? 2.65f : 1.85f);
         if (e.aiState == AI_CHASE && e.targetPlayerId >= 0) {
             PlayerState tp = players[e.targetPlayerId];
-            if (!tp.active || tp.status != STATUS_ALIVE || tp.getSector() != FactoryMap.SECTOR_GROUND) {
+            if (!tp.active || tp.status != STATUS_ALIVE || tp.getSector() != FactoryMap.SECTOR_GROUND || tp.z > 15.2f) {
                 e.aiState = AI_PATROL;
                 e.targetPlayerId = -1;
             } else {
-                e.targetX = tp.x; e.targetZ = tp.z;
-                if (Math3D.distXZ(e.x, e.z, tp.x, tp.z) < 1.35f) {
-                    // ARRESTED!
-                    arrestPlayer(tp);
-                    e.aiState = AI_PATROL;
-                    e.targetPlayerId = -1;
-                    return;
+                e.targetX = tp.x; e.targetZ = Math.min(tp.z, 14.2f);
+                if (Math3D.distXZ(e.x, e.z, tp.x, tp.z) < 1.25f) {
+                    if (e.attackCooldown <= 0f) {
+                        arrestPlayer(tp);
+                        e.aiState = AI_PATROL;
+                        e.targetPlayerId = -1;
+                        return;
+                    } else {
+                        tp.damageFlash = 0.6f;
+                        if (tp.id == localPlayerId) showBanner("POLICIAL QUASE TE AGARROU! CORRA!", 1.2f);
+                    }
                 }
             }
             e.stateTimer -= dt;
@@ -1263,7 +1279,10 @@ public final class GameWorld {
             }
         }
 
+        // Keep Police strictly inside factory interior (never entering Safe Yard Z > 14.5!)
+        e.targetZ = Math.min(e.targetZ, 14.2f);
         moveEnemyHoriz(e, speed, dt);
+        e.z = Math.min(e.z, 14.4f);
         e.y = FactoryMap.Y_GROUND;
     }
 

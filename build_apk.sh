@@ -17,7 +17,7 @@ FINAL_APK="$ROOT/ProjetoZepasa-arm64-standalone.apk"
 KEYSTORE="$BUILD_DIR/zepasa-release.jks"
 
 echo "=== [1/6] Checking procedural assets ==="
-if [ ! -f "$ROOT/assets/textures/concrete_dirty.zpkm" ] || [ ! -f "$ROOT/assets/sfx/vacuum_pssh.wav" ]; then
+if [ ! -f "$ROOT/assets/textures/concrete_dirty.png" ] || [ ! -f "$ROOT/assets/sfx/vacuum_pssh.wav" ]; then
     python3 "$ROOT/scripts/generate_assets.py"
 fi
 

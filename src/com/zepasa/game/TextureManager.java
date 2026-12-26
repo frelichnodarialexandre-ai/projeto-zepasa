@@ -1,18 +1,18 @@
 package com.zepasa.game;
 
 import android.content.res.AssetManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.opengl.GLES30;
+import android.opengl.GLUtils;
 import android.util.Log;
 
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /**
- * Loads pre-compressed mipmapped ETC2 (.zpkm) textures directly into OpenGL ES 3.0 VRAM
- * using GL_COMPRESSED_RGB8_ETC2 for minimal bandwidth on Adreno 610 / entry mobile GPUs.
+ * Loads crisp 512x512 procedural industrial PNG textures with GPU-generated mipmaps
+ * (GL_LINEAR_MIPMAP_LINEAR) and optional 4x anisotropic filtering on Adreno GPUs.
  */
 public final class TextureManager {
     private static final String TAG = "ZepasaTex";
@@ -32,7 +32,9 @@ public final class TextureManager {
     public static final int TEX_CREATURE = 12;
     public static final int TEX_POLICE = 13;
     public static final int TEX_SUBSOIL = 14;
-    public static final int TEX_COUNT = 15;
+    public static final int TEX_FOSSIL = 15;
+    public static final int TEX_WINDOW_WALL = 16;
+    public static final int TEX_COUNT = 17;
 
     private static final String[] NAMES = {
             "concrete_dirty",
@@ -49,78 +51,48 @@ public final class TextureManager {
             "gold_loot",
             "creature_skin",
             "police_uniform",
-            "subsoil_concrete"
+            "subsoil_concrete",
+            "fossil_stone",
+            "window_wall"
     };
 
+    private static final int GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE;
     private final int[] glIds = new int[TEX_COUNT];
 
     public void loadAll(AssetManager assets) {
         GLES30.glGenTextures(TEX_COUNT, glIds, 0);
+        String exts = GLES30.glGetString(GLES30.GL_EXTENSIONS);
+        boolean hasAniso = exts != null && exts.contains("GL_EXT_texture_filter_anisotropic");
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inScaled = false;
+        opts.inPreferredConfig = Bitmap.Config.RGB_565; // Crisp 512x512 using half the VRAM!
+
         for (int i = 0; i < TEX_COUNT; i++) {
-            loadZpkm(assets, "textures/" + NAMES[i] + ".zpkm", glIds[i]);
+            loadPng(assets, "textures/" + NAMES[i] + ".png", glIds[i], opts, hasAniso);
         }
     }
 
-    private void loadZpkm(AssetManager assets, String path, int texId) {
+    private void loadPng(AssetManager assets, String path, int texId, BitmapFactory.Options opts, boolean hasAniso) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT);
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_NEAREST);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR);
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        if (hasAniso) {
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 4.0f);
+        }
 
-        try (InputStream is = assets.open(path);
-             DataInputStream dis = new DataInputStream(is)) {
-            byte[] magic = new byte[4];
-            dis.readFully(magic);
-            if (magic[0] != 'Z' || magic[1] != 'P' || magic[2] != 'K' || magic[3] != 'M') {
-                throw new IOException("Invalid ZPKM header: " + path);
-            }
-            // Little-endian uint16 w, h, levels
-            int w0 = readU16LE(dis);
-            int h0 = readU16LE(dis);
-            int levels = readU16LE(dis);
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_BASE_LEVEL, 0);
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, Math.max(0, levels - 1));
-
-            for (int lvl = 0; lvl < levels; lvl++) {
-                int lw = readU16LE(dis);
-                int lh = readU16LE(dis);
-                int dataLen = readI32LE(dis);
-                byte[] bytes = new byte[dataLen];
-                dis.readFully(bytes);
-                ByteBuffer bb = ByteBuffer.allocateDirect(dataLen).order(ByteOrder.nativeOrder());
-                bb.put(bytes).position(0);
-                GLES30.glCompressedTexImage2D(
-                        GLES30.GL_TEXTURE_2D,
-                        lvl,
-                        GLES30.GL_COMPRESSED_RGB8_ETC2,
-                        lw, lh, 0,
-                        dataLen, bb);
+        try (InputStream is = assets.open(path)) {
+            Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
+            if (bmp != null) {
+                GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0);
+                GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D);
+                bmp.recycle();
             }
         } catch (IOException e) {
-            Log.e(TAG, "Failed loading texture " + path, e);
-            // Solid fallback 2x2 RGB8 texture
-            ByteBuffer fb = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder());
-            for (int k = 0; k < 12; k++) fb.put((byte) 128);
-            fb.position(0);
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, 0);
-            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGB8, 2, 2, 0,
-                    GLES30.GL_RGB, GLES30.GL_UNSIGNED_BYTE, fb);
+            Log.e(TAG, "Failed loading PNG texture " + path, e);
         }
-    }
-
-    private static int readU16LE(DataInputStream dis) throws IOException {
-        int b0 = dis.readUnsignedByte();
-        int b1 = dis.readUnsignedByte();
-        return b0 | (b1 << 8);
-    }
-
-    private static int readI32LE(DataInputStream dis) throws IOException {
-        int b0 = dis.readUnsignedByte();
-        int b1 = dis.readUnsignedByte();
-        int b2 = dis.readUnsignedByte();
-        int b3 = dis.readUnsignedByte();
-        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
     }
 
     public int get(int texIndex) {

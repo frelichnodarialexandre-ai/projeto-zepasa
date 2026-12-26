@@ -4,28 +4,36 @@ import android.opengl.GLES30;
 import android.util.Log;
 
 /**
- * OpenGL ES 3.0 (#version 300 es) Lightweight Forward Rendering Shaders.
- * Zero shadows, zero SSAO/SSR/bloom — optimized for 30-60 FPS on Adreno 610.
+ * Upgraded OpenGL ES 3.0 Forward Rendering Shaders:
+ * - Hemisphere ambient (sky vs ground bounce) for strong 3D form readability
+ * - Fast Blinn-Phong specular highlight on wet concrete, metal, gold, & opaque water
+ * - Player flashlight spotlight + 4 dynamic sector lights + atmospheric exponential fog
+ * - Dedicated Sky Gradient Shader for Ground Floor exterior depth
+ * Still zero shadows, zero SSAO/SSR/bloom -> stays 30-60 FPS on Adreno 610!
  */
 public final class ShaderProgram {
     private static final String TAG = "ZepasaShader";
 
     public int worldProg;
     public int fxProg;
+    public int skyProg;
     public int blitProg;
 
     // World shader uniform locations
-    public int uMVP, uModel, uUvOffset, uTint;
-    public int uAmbient, uDirLightDir, uDirLightColor;
+    public int uMVP, uModel, uUvOffset, uTint, uSpecPower;
+    public int uAmbient, uSkyBounce, uDirLightDir, uDirLightColor;
     public int uFlashPos, uFlashDir, uFlashColor;
     public int uExtraLightPos, uExtraLightColor, uExtraLightCount;
     public int uFogColor, uFogStart, uFogEnd, uCamPos;
     public int uWaterWave, uTime, uTex;
 
-    // FX shader uniform locations
+    // FX shader
     public int fxMVP, fxColor;
 
-    // Blit shader uniform locations
+    // Sky shader
+    public int skyMVP, skyHorizon, skyZenith;
+
+    // Blit shader
     public int blitTex;
 
     private static final String WORLD_VERT =
@@ -60,7 +68,9 @@ public final class ShaderProgram {
             "in float vShade;\n" +
             "uniform sampler2D uTex;\n" +
             "uniform vec3 uTint;\n" +
+            "uniform float uSpecPower;\n" +
             "uniform vec3 uAmbient;\n" +
+            "uniform vec3 uSkyBounce;\n" +
             "uniform vec3 uDirLightDir;\n" +
             "uniform vec3 uDirLightColor;\n" +
             "uniform highp vec3 uFlashPos;\n" +
@@ -79,52 +89,68 @@ public final class ShaderProgram {
             "void main() {\n" +
             "    vec2 uv = vUv;\n" +
             "    vec3 N = normalize(vNormal);\n" +
+            "    vec3 V = normalize(uCamPos - vWorldPos);\n" +
             "    if (uWaterWave > 0.5) {\n" +
-            "        // Opaque ultra-cheap surface perturbation for Agua-Cimento & Lago Quimico\n" +
-            "        float w1 = sin(vWorldPos.x * 1.4 + uTime * 1.1) * 0.015;\n" +
-            "        float w2 = cos(vWorldPos.z * 1.6 - uTime * 0.9) * 0.015;\n" +
+            "        float w1 = sin(vWorldPos.x * 1.45 + uTime * 1.15) * 0.018;\n" +
+            "        float w2 = cos(vWorldPos.z * 1.65 - uTime * 0.92) * 0.018;\n" +
             "        uv += vec2(w1, w2);\n" +
-            "        N = normalize(vec3(w1 * 7.0, 1.0, w2 * 7.0));\n" +
+            "        N = normalize(vec3(w1 * 8.5, 1.0, w2 * 8.5));\n" +
             "    }\n" +
             "    vec3 albedo = texture(uTex, uv).rgb * uTint;\n" +
-            "    // Baked ambient + simple directional light\n" +
+            "    // Hemisphere ambient (gives crisp 3D depth to faces, roofs, and bevels!)\n" +
+            "    float hemi = N.y * 0.5 + 0.5;\n" +
+            "    vec3 amb = mix(uAmbient * 0.55, uSkyBounce, hemi);\n" +
             "    float ndl = max(dot(N, uDirLightDir), 0.0);\n" +
-            "    vec3 light = (uAmbient + uDirLightColor * ndl) * vShade;\n" +
-            "    // Player flashlight spotlight\n" +
+            "    vec3 light = (amb + uDirLightColor * ndl) * vShade;\n" +
+            "    vec3 spec = vec3(0.0);\n" +
+            "    if (uSpecPower > 0.01) {\n" +
+            "        vec3 H = normalize(uDirLightDir + V);\n" +
+            "        float sh = pow(max(dot(N, H), 0.0), 18.0);\n" +
+            "        spec += uDirLightColor * (sh * uSpecPower);\n" +
+            "    }\n" +
+            "    // Player flashlight spotlight with smooth hot-center cookie\n" +
             "    if (dot(uFlashColor, uFlashColor) > 0.001) {\n" +
             "        vec3 toFrag = vWorldPos - uFlashPos;\n" +
             "        float dist = length(toFrag);\n" +
-            "        if (dist < 22.0) {\n" +
+            "        if (dist < 24.0) {\n" +
             "            vec3 L = -toFrag / max(dist, 0.001);\n" +
             "            float spot = dot(-L, uFlashDir);\n" +
-            "            float cone = smoothstep(0.76, 0.94, spot);\n" +
-            "            float att = 1.0 / (1.0 + 0.09 * dist + 0.022 * dist * dist);\n" +
-            "            float fndl = max(dot(N, L), 0.15);\n" +
-            "            light += uFlashColor * (cone * att * fndl * 2.2);\n" +
+            "            float cone = smoothstep(0.75, 0.95, spot);\n" +
+            "            float att = 1.0 / (1.0 + 0.08 * dist + 0.020 * dist * dist);\n" +
+            "            float fndl = max(dot(N, L), 0.18);\n" +
+            "            light += uFlashColor * (cone * att * fndl * 2.5);\n" +
+            "            if (uSpecPower > 0.01) {\n" +
+            "                vec3 Hf = normalize(L + V);\n" +
+            "                spec += uFlashColor * (pow(max(dot(N, Hf), 0.0), 22.0) * cone * att * uSpecPower * 1.4);\n" +
+            "            }\n" +
             "        }\n" +
             "    }\n" +
-            "    // Up to 4 dynamic sector lights (emergency red, police, lab lamps, sparks, computers)\n" +
+            "    // Dynamic sector lights\n" +
             "    for (int i = 0; i < 4; i++) {\n" +
             "        if (i >= uExtraLightCount) break;\n" +
             "        vec3 toL = uExtraLightPos[i] - vWorldPos;\n" +
             "        float d2 = dot(toL, toL);\n" +
-            "        if (d2 < 144.0) {\n" +
+            "        if (d2 < 160.0) {\n" +
             "            float d = sqrt(d2);\n" +
-            "            float att = 1.0 / (1.0 + 0.18 * d + 0.06 * d2);\n" +
-            "            float lndl = max(dot(N, toL / max(d, 0.001)), 0.2);\n" +
+            "            float att = 1.0 / (1.0 + 0.16 * d + 0.05 * d2);\n" +
+            "            float lndl = max(dot(N, toL / max(d, 0.001)), 0.22);\n" +
             "            light += uExtraLightColor[i] * (att * lndl);\n" +
             "        }\n" +
             "    }\n" +
-            "    vec3 color = albedo * light;\n" +
+            "    vec3 color = albedo * light + spec;\n" +
             "    if (uWaterWave > 1.5) {\n" +
-            "        // Subtle toxic chemical sheen\n" +
-            "        color += vec3(0.06, 0.11, 0.02);\n" +
+            "        // Subtle eerie bioluminescent sheen on Chemical Lakes\n" +
+            "        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);\n" +
+            "        color += vec3(0.08, 0.16, 0.03) * (0.6 + fres);\n" +
             "    }\n" +
-            "    // Aggressive linear distance fog for mobile occlusion\n" +
+            "    // Smooth atmospheric fog\n" +
             "    float camDist = length(vWorldPos - uCamPos);\n" +
             "    float fogFactor = clamp((camDist - uFogStart) / max(uFogEnd - uFogStart, 0.1), 0.0, 1.0);\n" +
+            "    fogFactor = fogFactor * fogFactor * (3.0 - 2.0 * fogFactor);\n" +
             "    color = mix(color, uFogColor, fogFactor);\n" +
-            "    fragColor = vec4(color, 1.0);\n" +
+            "    // Subtle filmic contrast curve\n" +
+            "    color = color / (color + vec3(0.85)) * 1.65;\n" +
+            "    fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);\n" +
             "}\n";
 
     private static final String FX_VERT =
@@ -143,6 +169,29 @@ public final class ShaderProgram {
             "out vec4 fragColor;\n" +
             "void main() {\n" +
             "    fragColor = uColor;\n" +
+            "}\n";
+
+    private static final String SKY_VERT =
+            "#version 300 es\n" +
+            "precision highp float;\n" +
+            "layout(location = 0) in vec3 aPos;\n" +
+            "layout(location = 3) in float aShade;\n" +
+            "uniform mat4 uMVP;\n" +
+            "out float vGrad;\n" +
+            "void main() {\n" +
+            "    vGrad = aShade;\n" +
+            "    gl_Position = uMVP * vec4(aPos, 1.0);\n" +
+            "}\n";
+
+    private static final String SKY_FRAG =
+            "#version 300 es\n" +
+            "precision mediump float;\n" +
+            "in float vGrad;\n" +
+            "uniform vec3 uHorizon;\n" +
+            "uniform vec3 uZenith;\n" +
+            "out vec4 fragColor;\n" +
+            "void main() {\n" +
+            "    fragColor = vec4(mix(uHorizon, uZenith, clamp(vGrad, 0.0, 1.0)), 1.0);\n" +
             "}\n";
 
     private static final String BLIT_VERT =
@@ -171,7 +220,9 @@ public final class ShaderProgram {
         uModel = GLES30.glGetUniformLocation(worldProg, "uModel");
         uUvOffset = GLES30.glGetUniformLocation(worldProg, "uUvOffset");
         uTint = GLES30.glGetUniformLocation(worldProg, "uTint");
+        uSpecPower = GLES30.glGetUniformLocation(worldProg, "uSpecPower");
         uAmbient = GLES30.glGetUniformLocation(worldProg, "uAmbient");
+        uSkyBounce = GLES30.glGetUniformLocation(worldProg, "uSkyBounce");
         uDirLightDir = GLES30.glGetUniformLocation(worldProg, "uDirLightDir");
         uDirLightColor = GLES30.glGetUniformLocation(worldProg, "uDirLightColor");
         uFlashPos = GLES30.glGetUniformLocation(worldProg, "uFlashPos");
@@ -191,6 +242,11 @@ public final class ShaderProgram {
         fxProg = link(FX_VERT, FX_FRAG);
         fxMVP = GLES30.glGetUniformLocation(fxProg, "uMVP");
         fxColor = GLES30.glGetUniformLocation(fxProg, "uColor");
+
+        skyProg = link(SKY_VERT, SKY_FRAG);
+        skyMVP = GLES30.glGetUniformLocation(skyProg, "uMVP");
+        skyHorizon = GLES30.glGetUniformLocation(skyProg, "uHorizon");
+        skyZenith = GLES30.glGetUniformLocation(skyProg, "uZenith");
 
         blitProg = link(BLIT_VERT, BLIT_FRAG);
         blitTex = GLES30.glGetUniformLocation(blitProg, "uTex");
@@ -232,6 +288,7 @@ public final class ShaderProgram {
     public void release() {
         if (worldProg != 0) GLES30.glDeleteProgram(worldProg);
         if (fxProg != 0) GLES30.glDeleteProgram(fxProg);
+        if (skyProg != 0) GLES30.glDeleteProgram(skyProg);
         if (blitProg != 0) GLES30.glDeleteProgram(blitProg);
     }
 }
