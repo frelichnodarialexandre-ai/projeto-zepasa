@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+OUT="/home/antigravity/projeto-zepasa/raw_models"
+mkdir -p "$OUT"
+Q="trebeljahr/quaternius-showcase"
+dl() {
+  echo "[DL] $2 <- $1"
+  gh api -H "Accept: application/vnd.github.raw" "repos/$Q/contents/$1" > "$OUT/$2.glb"
+}
+dl "public/glb/cyberpunk_pack/Character.glb"          "cyber_char"
+dl "public/glb/cyberpunk_pack/Door.glb"               "ind_door"
+dl "public/glb/cyberpunk_pack/Fence.glb"              "ind_fence"
+dl "public/glb/cyberpunk_pack/Pipe_1.glb"             "ind_pipe"
+dl "public/glb/cyberpunk_pack/Light_Street_1.glb"     "street_lamp"
+dl "public/glb/cyberpunk_pack/Light_Square.glb"       "ceil_lamp"
+dl "public/glb/cyberpunk_pack/Support.glb"            "steel_pillar"
+dl "public/glb/cyberpunk_pack/Rail_Long.glb"          "rail_long"
+dl "public/glb/cyberpunk_pack/Sign_Corner_Hazard.glb" "hazard_sign"
+dl "public/glb/cyberpunk_pack/TV_1.glb"               "cctv_monitor"
+dl "public/glb/modular_sci_fi/Props_Crate.glb"        "sci_crate"
+dl "public/glb/modular_sci_fi/Props_CrateLong.glb"    "sci_crate_long"
+dl "public/glb/modular_sci_fi/Props_Shelf_Tall.glb"   "lab_shelf"
+dl "public/glb/modular_sci_fi/Props_Vessel_Tall.glb"  "lab_vessel"
+dl "public/glb/survival_pack/GasCan.glb"              "gas_can"
+dl "public/glb/survival_pack/Trashcan.glb"            "trashcan"
+dl "public/glb/nature_pack/Grass.glb"                 "tall_grass"
+echo "=== DONE ==="
