@@ -58,6 +58,8 @@ public final class MainActivity extends Activity
 
         settings = new GameSettings();
         settings.load(this);
+        Lang.init(this, settings.languageCode);
+        settings.languageCode = Lang.getCode();
 
         map = new FactoryMap();
         audio = new AudioEngine();
@@ -124,7 +126,7 @@ public final class MainActivity extends Activity
             if (ok && settings.micEnabled) {
                 voice.start();
             } else {
-                Toast.makeText(this, "Jogando sem microfone (você pode ativar depois nas Configurações).", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Lang.t("toast_no_mic"), Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -226,10 +228,10 @@ public final class MainActivity extends Activity
     private void showMainMenu() {
         network.stop();
         world.matchActive = false;
-        LinearLayout card = makeModalCard(430);
+        LinearLayout card = makeModalCard(440);
 
         TextView title = new TextView(this);
-        title.setText("PROJETO ZEPASA");
+        title.setText(Lang.t("app_title"));
         title.setTextColor(Color.rgb(240, 212, 128));
         title.setTextSize(26f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -237,28 +239,63 @@ public final class MainActivity extends Activity
         card.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("\"Dinheiro. Fama. História.\"");
+        sub.setText(Lang.t("motto"));
         sub.setTextColor(Color.rgb(168, 210, 150));
         sub.setTextSize(13.5f);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, dp(2), 0, dp(10));
         card.addView(sub);
 
-        card.addView(makeMenuBtn("JOGAR SOLO (1 Jogador)", Color.rgb(42, 86, 48), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_play_solo"), Color.rgb(42, 86, 48), v -> {
             closeModal();
             world.resetMatch(false, true, 0);
         }));
 
-        card.addView(makeMenuBtn("CRIAR SALA (Host Wi-Fi / Rede — 1 a 4 Jogadores)", Color.rgb(46, 68, 96), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_host_room"), Color.rgb(46, 68, 96), v -> {
             showHostLobby();
         }));
 
-        card.addView(makeMenuBtn("ENTRAR POR IP / CÓDIGO", Color.rgb(74, 58, 42), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_join_room"), Color.rgb(74, 58, 42), v -> {
             showJoinDialog();
         }));
 
-        card.addView(makeMenuBtn("VÍDEO, GRÁFICOS E CONTROLES MOBILE", Color.rgb(48, 52, 50), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_settings"), Color.rgb(48, 52, 50), v -> {
             showSettingsMenu(false);
+        }));
+
+        card.addView(makeMenuBtn(Lang.f("btn_language", Lang.getCurrentLabel()), Color.rgb(58, 48, 76), v -> {
+            showLanguageMenu(false, false);
+        }));
+    }
+
+    private void showLanguageMenu(boolean returnToSettings, boolean fromPause) {
+        LinearLayout card = makeModalCard(430);
+        TextView h = new TextView(this);
+        h.setText(Lang.t("choose_lang_title"));
+        h.setTextColor(Color.rgb(240, 212, 128));
+        h.setTextSize(17f);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setGravity(Gravity.CENTER);
+        card.addView(h);
+
+        for (int i = 0; i < Lang.SUPPORTED_CODES.length; i++) {
+            final String code = Lang.SUPPORTED_CODES[i];
+            final String label = Lang.SUPPORTED_LABELS[i];
+            boolean selected = code.equals(Lang.getCode());
+            int bg = selected ? Color.rgb(42, 96, 52) : Color.rgb(44, 50, 56);
+            card.addView(makeMenuBtn(selected ? ("✓ " + label) : label, bg, v -> {
+                Lang.setLanguage(code);
+                settings.languageCode = code;
+                settings.save(this);
+                hudView.postInvalidate();
+                if (returnToSettings) showSettingsMenu(fromPause);
+                else showMainMenu();
+            }));
+        }
+
+        card.addView(makeMenuBtn(Lang.t("btn_back"), Color.rgb(76, 44, 40), v -> {
+            if (returnToSettings) showSettingsMenu(fromPause);
+            else showMainMenu();
         }));
     }
 
@@ -275,46 +312,44 @@ public final class MainActivity extends Activity
 
         LinearLayout card = makeModalCard(440);
         TextView h = new TextView(this);
-        h.setText("SALA CRIADA (HOST AUTORITATIVO)");
+        h.setText(Lang.t("host_title"));
         h.setTextColor(Color.rgb(240, 212, 128));
         h.setTextSize(17f);
         h.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(h);
 
         TextView info = new TextView(this);
-        info.setText("\nIP Wi-Fi Local: " + ip + "\nCódigo da Sala: " + code + "\nPorta UDP: " + NetworkManager.GAME_PORT
-                + "\nComplexo Gerado: " + world.map.getProfileSummary()
-                + "\n\nOutros jogadores na mesma rede Wi-Fi entram no mesmo mapa procedural usando o IP ou Código acima.");
+        info.setText(Lang.f("host_info", ip, code, NetworkManager.GAME_PORT, world.map.getProfileSummary()));
         info.setTextColor(Color.rgb(215, 225, 215));
         info.setTextSize(13f);
         card.addView(info);
 
         lobbyStatusTv = new TextView(this);
-        lobbyStatusTv.setText("\nJogadores conectados: 1 / 4 (" + settings.playerName + ")");
+        lobbyStatusTv.setText(Lang.f("host_players", 1, settings.playerName));
         lobbyStatusTv.setTextColor(Color.rgb(125, 232, 140));
         lobbyStatusTv.setTextSize(14f);
         lobbyStatusTv.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(lobbyStatusTv);
 
-        card.addView(makeMenuBtn("INICIAR INVASÃO AGORA", Color.rgb(42, 92, 48), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_start_raid"), Color.rgb(42, 92, 48), v -> {
             world.matchActive = true;
             closeModal();
         }));
 
-        card.addView(makeMenuBtn("CANCELAR E VOLTAR", Color.rgb(88, 38, 36), v -> showMainMenu()));
+        card.addView(makeMenuBtn(Lang.t("btn_cancel_back"), Color.rgb(88, 38, 36), v -> showMainMenu()));
     }
 
     private void showJoinDialog() {
         LinearLayout card = makeModalCard(420);
         TextView h = new TextView(this);
-        h.setText("ENTRAR EM SALA (IP OU CÓDIGO)");
+        h.setText(Lang.t("join_title"));
         h.setTextColor(Color.rgb(240, 212, 128));
         h.setTextSize(17f);
         h.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(h);
 
         EditText et = new EditText(this);
-        et.setHint("Ex.: 192.168.1.15 ou ZEP-C0A8010F");
+        et.setHint(Lang.t("join_hint"));
         et.setHintTextColor(Color.GRAY);
         et.setTextColor(Color.WHITE);
         et.setBackground(boxBg(Color.rgb(30, 36, 34), Color.rgb(130, 140, 130)));
@@ -325,39 +360,43 @@ public final class MainActivity extends Activity
         card.addView(et, elp);
 
         lobbyStatusTv = new TextView(this);
-        lobbyStatusTv.setText("Digite o IP Wi-Fi ou Código do Host.");
+        lobbyStatusTv.setText(Lang.t("join_prompt"));
         lobbyStatusTv.setTextColor(Color.rgb(190, 200, 190));
         lobbyStatusTv.setPadding(0, dp(8), 0, dp(4));
         card.addView(lobbyStatusTv);
 
-        card.addView(makeMenuBtn("CONECTAR À SALA", Color.rgb(42, 86, 98), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_connect"), Color.rgb(42, 86, 98), v -> {
             String raw = et.getText().toString().trim();
             if (raw.isEmpty()) {
-                lobbyStatusTv.setText("Informe um IP ou Código válido!");
+                lobbyStatusTv.setText(Lang.t("join_invalid"));
                 return;
             }
-            lobbyStatusTv.setText("Conectando a " + NetworkManager.decodeAddressOrCode(raw) + "...");
+            lobbyStatusTv.setText(Lang.f("join_connecting", NetworkManager.decodeAddressOrCode(raw)));
             world.resetMatch(true, false, 1);
             world.matchActive = false;
             network.connectToHost(raw, settings.playerName);
         }));
 
-        card.addView(makeMenuBtn("VOLTAR", Color.rgb(65, 55, 50), v -> showMainMenu()));
+        card.addView(makeMenuBtn(Lang.t("btn_back"), Color.rgb(65, 55, 50), v -> showMainMenu()));
     }
 
     private void showSettingsMenu(boolean fromPause) {
         LinearLayout card = makeModalCard(450);
 
         TextView h = new TextView(this);
-        h.setText("VÍDEO & CONTROLES MOBILE (OpenGL ES 3.0)");
+        h.setText(Lang.t("settings_title"));
         h.setTextColor(Color.rgb(240, 212, 128));
         h.setTextSize(16f);
         h.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(h);
 
+        // Language Selector right inside Settings (works mid-match too!)
+        card.addView(makeMenuBtn(Lang.f("btn_language", Lang.getCurrentLabel()),
+                Color.rgb(58, 48, 76), v -> showLanguageMenu(true, fromPause)));
+
         // Player name
         TextView nmLbl = new TextView(this);
-        nmLbl.setText("\nNome do Ladrão:");
+        nmLbl.setText(Lang.t("settings_player_name"));
         nmLbl.setTextColor(Color.LTGRAY);
         card.addView(nmLbl);
         EditText etName = new EditText(this);
@@ -368,49 +407,49 @@ public final class MainActivity extends Activity
         card.addView(etName);
 
         // Resolution Scale 50% / 75% / 100%
-        Button btnRes = makeMenuBtn("Escala de Resolução: " + Math.round(settings.resolutionScale * 100) + "%",
+        Button btnRes = makeMenuBtn(Lang.f("settings_res_scale", Math.round(settings.resolutionScale * 100)),
                 Color.rgb(44, 56, 66), null);
         btnRes.setOnClickListener(v -> {
             if (settings.resolutionScale < 0.6f) settings.resolutionScale = 0.75f;
             else if (settings.resolutionScale < 0.9f) settings.resolutionScale = 1.0f;
             else settings.resolutionScale = 0.50f;
-            btnRes.setText("Escala de Resolução: " + Math.round(settings.resolutionScale * 100) + "%");
+            btnRes.setText(Lang.f("settings_res_scale", Math.round(settings.resolutionScale * 100)));
         });
         card.addView(btnRes);
 
-        // Quality: Muito Baixo / Baixo / Médio
-        Button btnQual = makeMenuBtn("Qualidade Gráfica: " + settings.getQualityLabel(),
+        // Quality: Very Low / Low / Medium
+        Button btnQual = makeMenuBtn(Lang.f("settings_quality", settings.getQualityLabel()),
                 Color.rgb(44, 56, 66), null);
         btnQual.setOnClickListener(v -> {
             settings.qualityPreset = (settings.qualityPreset + 1) % 3;
-            btnQual.setText("Qualidade Gráfica: " + settings.getQualityLabel());
+            btnQual.setText(Lang.f("settings_quality", settings.getQualityLabel()));
         });
         card.addView(btnQual);
 
         // FPS Lock: 30 / 60 FPS
-        Button btnFps = makeMenuBtn("Trava de FPS: " + settings.targetFps + " FPS",
+        Button btnFps = makeMenuBtn(Lang.f("settings_fps", settings.targetFps),
                 Color.rgb(44, 56, 66), null);
         btnFps.setOnClickListener(v -> {
             settings.targetFps = (settings.targetFps == 60) ? 30 : 60;
-            btnFps.setText("Trava de FPS: " + settings.targetFps + " FPS");
+            btnFps.setText(Lang.f("settings_fps", settings.targetFps));
         });
         card.addView(btnFps);
 
         // Microphone Voice Proximity toggle
-        Button btnMic = makeMenuBtn("Microfone (Voz / Detecção Sonora): " + (settings.micEnabled ? "ATIVADO" : "DESATIVADO"),
+        Button btnMic = makeMenuBtn(Lang.f("settings_mic", Lang.t(settings.micEnabled ? "state_on" : "state_off")),
                 Color.rgb(52, 62, 48), null);
         btnMic.setOnClickListener(v -> {
             settings.micEnabled = !settings.micEnabled;
             voice.setMicEnabled(settings.micEnabled);
             if (settings.micEnabled) checkMicPermission();
             else voice.stop();
-            btnMic.setText("Microfone (Voz / Detecção Sonora): " + (settings.micEnabled ? "ATIVADO" : "DESATIVADO"));
+            btnMic.setText(Lang.f("settings_mic", Lang.t(settings.micEnabled ? "state_on" : "state_off")));
         });
         card.addView(btnMic);
 
         // Touch Camera Sensitivity Slider
         TextView sensLbl = new TextView(this);
-        sensLbl.setText(String.format("\nSensibilidade da Câmera Touch: %.1fx", settings.touchSensitivity));
+        sensLbl.setText(Lang.f("settings_sens", settings.touchSensitivity));
         sensLbl.setTextColor(Color.WHITE);
         card.addView(sensLbl);
 
@@ -420,14 +459,14 @@ public final class MainActivity extends Activity
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int p, boolean fromUser) {
                 settings.touchSensitivity = 0.4f + p * 0.1f;
-                sensLbl.setText(String.format("\nSensibilidade da Câmera Touch: %.1fx", settings.touchSensitivity));
+                sensLbl.setText(Lang.f("settings_sens", settings.touchSensitivity));
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
         card.addView(sb);
 
-        card.addView(makeMenuBtn("SALVAR E VOLTAR", Color.rgb(42, 88, 48), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_save_back"), Color.rgb(42, 88, 48), v -> {
             String nm = etName.getText().toString().trim();
             if (!nm.isEmpty()) settings.playerName = nm;
             world.localPlayer().name = settings.playerName;
@@ -440,20 +479,20 @@ public final class MainActivity extends Activity
     private void showPauseMenu() {
         LinearLayout card = makeModalCard(360);
         TextView h = new TextView(this);
-        h.setText("PAUSA — PROJETO ZEPASA");
+        h.setText(Lang.t("pause_title"));
         h.setTextColor(Color.rgb(240, 212, 128));
         h.setTextSize(18f);
         h.setTypeface(Typeface.DEFAULT_BOLD);
         h.setGravity(Gravity.CENTER);
         card.addView(h);
 
-        card.addView(makeMenuBtn("CONTINUAR INVASÃO", Color.rgb(42, 88, 48), v -> closeModal()));
-        card.addView(makeMenuBtn("VÍDEO E CONTROLES", Color.rgb(48, 56, 66), v -> showSettingsMenu(true)));
-        card.addView(makeMenuBtn("EXTRAIR / ENCERRAR PARTIDA", Color.rgb(122, 84, 28), v -> {
+        card.addView(makeMenuBtn(Lang.t("btn_resume"), Color.rgb(42, 88, 48), v -> closeModal()));
+        card.addView(makeMenuBtn(Lang.t("btn_video_ctrl"), Color.rgb(48, 56, 66), v -> showSettingsMenu(true)));
+        card.addView(makeMenuBtn(Lang.t("btn_extract_end"), Color.rgb(122, 84, 28), v -> {
             closeModal();
             world.extractTeam();
         }));
-        card.addView(makeMenuBtn("SAIR PARA O MENU PRINCIPAL", Color.rgb(92, 36, 36), v -> showMainMenu()));
+        card.addView(makeMenuBtn(Lang.t("btn_exit_menu"), Color.rgb(92, 36, 36), v -> showMainMenu()));
     }
 
     @Override
@@ -468,23 +507,23 @@ public final class MainActivity extends Activity
             card.setBackground(boxBg(Color.argb(248, 8, 22, 12), Color.rgb(68, 224, 112)));
 
             TextView hdr = new TextView(this);
-            hdr.setText("TERMINAL ZEPASA OS // " + lore.code + " — " + lore.division);
+            hdr.setText(Lang.f("terminal_header", lore.code, lore.getDivision()));
             hdr.setTextColor(Color.rgb(88, 245, 132));
             hdr.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             hdr.setTextSize(13f);
             card.addView(hdr);
 
             TextView ttl = new TextView(this);
-            ttl.setText("\n" + lore.title);
+            ttl.setText("\n" + lore.getTitle());
             ttl.setTextColor(Color.rgb(235, 245, 165));
             ttl.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             ttl.setTextSize(15f);
             card.addView(ttl);
 
             TextView body = new TextView(this);
-            String txt = lore.body + "\n\n[RADAR DE COFRES ATUALIZADO]\n" + lore.vaultHint;
+            String txt = lore.getBody() + Lang.f("terminal_radar", lore.getVaultHint());
             if (waterDamaged) {
-                txt = "⚠ ALERTA: INFILTRAÇÃO DANIFICOU OS CIRCUITOS DESTE COMPUTADOR!\n\n" + txt;
+                txt = Lang.t("terminal_water_warn") + txt;
             }
             body.setText("\n" + txt);
             body.setTextColor(Color.rgb(148, 232, 165));
@@ -492,7 +531,7 @@ public final class MainActivity extends Activity
             body.setTextSize(12.2f);
             card.addView(body);
 
-            card.addView(makeMenuBtn("FECHAR TERMINAL (LUZES PISCANDO!)", Color.rgb(24, 78, 40), v -> closeModal()));
+            card.addView(makeMenuBtn(Lang.t("btn_close_terminal"), Color.rgb(24, 78, 40), v -> closeModal()));
         });
     }
 
@@ -502,7 +541,7 @@ public final class MainActivity extends Activity
             LinearLayout card = makeModalCard(500);
 
             TextView h = new TextView(this);
-            h.setText("RELATÓRIO DA INVASÃO — ZEPASA");
+            h.setText(Lang.t("report_title"));
             h.setTextColor(Color.rgb(245, 212, 118));
             h.setTextSize(19f);
             h.setTypeface(Typeface.DEFAULT_BOLD);
@@ -511,27 +550,26 @@ public final class MainActivity extends Activity
 
             int netProfit = Math.max(0, world.totalExtractedValue);
             StringBuilder sb = new StringBuilder();
-            sb.append("\nComplexo: ").append(world.map.getProfileSummary()).append("\n");
-            sb.append("\n━━━ 1. DINHEIRO ━━━\n");
-            sb.append("Lucro Líquido Extraído: R$ ").append(netProfit).append("\n");
-            sb.append("Prejuízo (Itens Rachados / Afundados): -R$ ").append(world.totalLostValue).append("\n");
+            sb.append(Lang.f("report_complex", world.map.getProfileSummary()));
+            sb.append(Lang.t("report_money_hdr"));
+            sb.append(Lang.f("report_net_profit", netProfit));
+            sb.append(Lang.f("report_lost_val", world.totalLostValue));
 
-            sb.append("\n━━━ 2. FAMA ━━━\n");
+            sb.append(Lang.t("report_fame_hdr"));
             sb.append(world.fameHighlight).append("\n");
             for (GameWorld.PlayerState p : world.players) {
                 if (!p.active) continue;
-                String st = (p.status == GameWorld.STATUS_EXTRACTED) ? "EXTRAÍDO"
-                        : (p.status == GameWorld.STATUS_ARRESTED ? "PRESO" : "ELIMINADO");
+                String st = (p.status == GameWorld.STATUS_EXTRACTED) ? Lang.t("status_extracted")
+                        : (p.status == GameWorld.STATUS_ARRESTED ? Lang.t("status_arrested") : Lang.t("status_eliminated"));
                 sb.append("• ").append(p.name).append(": ").append(st);
                 if (!p.causeOfLoss.isEmpty()) sb.append(" (").append(p.causeOfLoss).append(")");
                 sb.append("\n");
             }
 
-            sb.append("\n━━━ 3. HISTÓRIA ━━━\n");
-            sb.append("Arquivos da Zepasa Recuperados: ")
-                    .append(world.totalLoreRecovered).append(" / ").append(LoreDatabase.ENTRIES.length).append("\n");
+            sb.append(Lang.t("report_history_hdr"));
+            sb.append(Lang.f("report_lore_count", world.totalLoreRecovered, LoreDatabase.ENTRIES.length));
 
-            sb.append("\n★ MAIOR DESASTRE DA RODADA ★\n");
+            sb.append(Lang.t("report_disaster_hdr"));
             sb.append(world.disasterAwardTitle).append("\n");
             sb.append(world.disasterAwardDesc);
 
@@ -541,11 +579,11 @@ public final class MainActivity extends Activity
             summary.setTextSize(12.8f);
             card.addView(summary);
 
-            card.addView(makeMenuBtn("NOVA INVASÃO (NOVO MAPA)", Color.rgb(42, 88, 48), v -> {
+            card.addView(makeMenuBtn(Lang.t("btn_new_raid"), Color.rgb(42, 88, 48), v -> {
                 closeModal();
                 world.resetMatch(world.isMultiplayer, world.isHost, world.localPlayerId);
             }));
-            card.addView(makeMenuBtn("MENU PRINCIPAL", Color.rgb(66, 52, 46), v -> showMainMenu()));
+            card.addView(makeMenuBtn(Lang.t("btn_main_menu"), Color.rgb(66, 52, 46), v -> showMainMenu()));
         });
     }
 
@@ -559,7 +597,7 @@ public final class MainActivity extends Activity
         runOnUiThread(() -> {
             world.resetMatchWithSeed(true, false, assignedPlayerId, mapSeed);
             closeModal();
-            Toast.makeText(this, "Conectado como Ladrão #" + (assignedPlayerId + 1) + " — " + world.map.getProfileSummary(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.f("toast_connected", assignedPlayerId + 1, world.map.getProfileSummary()), Toast.LENGTH_LONG).show();
         });
     }
 
@@ -567,7 +605,7 @@ public final class MainActivity extends Activity
     public void onPeerCountChanged(int playerCount) {
         runOnUiThread(() -> {
             if (lobbyStatusTv != null) {
-                lobbyStatusTv.setText("\nJogadores conectados: " + playerCount + " / 4");
+                lobbyStatusTv.setText(Lang.f("host_players_short", playerCount));
             }
         });
     }
@@ -575,7 +613,7 @@ public final class MainActivity extends Activity
     @Override
     public void onNetworkError(String msg) {
         runOnUiThread(() -> {
-            if (lobbyStatusTv != null) lobbyStatusTv.setText("ERRO: " + msg);
+            if (lobbyStatusTv != null) lobbyStatusTv.setText(Lang.f("net_err_prefix", msg));
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
         });
     }

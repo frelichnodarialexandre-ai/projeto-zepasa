@@ -313,7 +313,7 @@ public final class GameWorld {
         spawnLootAndEquipment(new Random(mapSeed ^ 0x1337BEEFL));
         spawnEnemies(new Random(mapSeed ^ 0xDEADBEEFL));
         audio.play(AudioEngine.SFX_THUNDER, 0.85f, 0.95f);
-        showBanner("ZEPASA #" + Math.abs((int) (mapSeed % 9999)) + " — " + map.getProfileSummary(), 6.0f);
+        showBanner(Lang.f("b_match_start", Math.abs((int) (mapSeed % 9999)), map.getProfileSummary()), 6.0f);
     }
 
     private void spawnLootAndEquipment(Random r) {
@@ -327,11 +327,11 @@ public final class GameWorld {
         final float YS2 = FactoryMap.Y_SUBSOIL_2;
 
         // === LIMITED EQUIPMENT ON GROUND LOCKER TABLE (scales with resourceTier!) ===
-        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_GEIGER, "Contador Geiger (Único!)", 0.8f, 0, -18.8f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_LANTERNA, "Lanterna Tática Potente", 0.6f, 0, -17.4f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
+        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_GEIGER, "item_geiger", 0.8f, 0, -18.8f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
+        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_LANTERNA, "item_flashlight", 0.6f, 0, -17.4f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
         int extraFilters = 1 + map.resourceTier; // 1 (Escassa), 2 (Normal), 3 (Abundante)
         for (int f = 0; f < extraFilters; f++) {
-            lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_FILTRO, "Filtro de Máscara P3", 0.3f, 0, -16.4f + f * 0.6f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
+            lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_FILTRO, "item_filter_p3", 0.3f, 0, -16.4f + f * 0.6f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
         }
 
         // === 1. TÉRREO: SUCATA (2 to 6 items) ===
@@ -340,7 +340,7 @@ public final class GameWorld {
             float sx = -10f + r.nextFloat() * 20f;
             float sz = -16f + r.nextFloat() * 22f;
             lootItems.add(new LootItem(id++, LootItem.TYPE_SUCATA,
-                    (i % 2 == 0) ? "Bateria Industrial" : "Cabos e Ferramentas",
+                    (i % 2 == 0) ? "item_battery" : "item_cables",
                     1.2f + r.nextFloat() * 0.9f, 180 + r.nextInt(180), sx, YG + 0.3f, sz, FactoryMap.SECTOR_GROUND));
         }
 
@@ -352,39 +352,39 @@ public final class GameWorld {
                 float px = -14f + r.nextFloat() * 28f;
                 float pz = (i % 2 == 0) ? (6f + r.nextFloat() * 7f) : (-22f + r.nextFloat() * 14f);
                 lootItems.add(new LootItem(id++, LootItem.TYPE_PECA_INDUSTRIAL,
-                        "Peça Industrial Pesada #" + (fl * 10 + i + 1),
+                        "item_heavy_part", fl * 10 + i + 1,
                         6.5f + r.nextFloat() * 2.5f, 950 + r.nextInt(550), px, uy + 0.4f, pz, FactoryMap.SECTOR_UPPER));
             }
             int watchesN = 1 + map.resourceTier;
             for (int i = 0; i < watchesN; i++) {
                 LootItem w = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO,
-                        "Relógio de Ouro Zepasa 24k", 0.5f, 4000 + r.nextInt(1400),
+                        "item_gold_watch", 0.5f, 4000 + r.nextInt(1400),
                         -16f + r.nextFloat() * 30f, uy + 0.45f, 10.5f + r.nextFloat() * 3.5f, FactoryMap.SECTOR_UPPER);
                 w.hasWatchAlarm = true;
                 lootItems.add(w);
             }
             lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR,
-                    "Mainframe Preservado (Sup. " + (fl + 1) + ")", 7.5f, 5200 + fl * 900,
+                    "item_mainframe", fl + 1, 7.5f, 5200 + fl * 900,
                     12.5f + r.nextFloat() * 4f, uy + 0.4f, -4.5f + r.nextFloat() * 5f, FactoryMap.SECTOR_UPPER));
         }
 
         // === 3. SUBSOLO 1 & FOSSO DOS FÓSSEIS ===
-        LootItem ws1 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Caixa de Relógios de Ouro", 0.6f, 5400, 18.5f, YS + 0.4f, 10.2f, FactoryMap.SECTOR_SUBSOIL);
+        LootItem ws1 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "item_watch_box", 0.6f, 5400, 18.5f, YS + 0.4f, 10.2f, FactoryMap.SECTOR_SUBSOIL);
         ws1.hasWatchAlarm = true;
         lootItems.add(ws1);
-        LootItem ws2 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Relógio Protótipo Dourado", 0.4f, 4800, -2.0f, YS + 0.35f, 0.0f, FactoryMap.SECTOR_SUBSOIL);
+        LootItem ws2 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "item_proto_watch", 0.4f, 4800, -2.0f, YS + 0.35f, 0.0f, FactoryMap.SECTOR_SUBSOIL);
         ws2.hasWatchAlarm = true;
         lootItems.add(ws2);
 
-        lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Terminal Zepasa Preservado", 7.2f, 5800, -13.5f, YS + 0.4f, -12.6f, FactoryMap.SECTOR_SUBSOIL));
+        lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "item_terminal", 7.2f, 5800, -13.5f, YS + 0.4f, -12.6f, FactoryMap.SECTOR_SUBSOIL));
         if (map.resourceTier >= 1) {
-            lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Servidor de Dados B2", 8.0f, 6400, -14.8f, YS + 0.4f, 9.8f, FactoryMap.SECTOR_SUBSOIL));
+            lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "item_server_b2", 8.0f, 6400, -14.8f, YS + 0.4f, 9.8f, FactoryMap.SECTOR_SUBSOIL));
         }
 
         // Sealed Vacuum Cores matching map.vacuumChambers!
         for (FactoryMap.VacuumChamber vc : map.vacuumChambers) {
             LootItem core = new LootItem(vc.lootItemId, LootItem.TYPE_NUCLEO_VACUO,
-                    "Núcleo da Câmara a Vácuo #" + (vc.id + 1), 11.2f, 11000 + vc.id * 1800,
+                    "item_vac_core", vc.id + 1, 11.2f, 11000 + vc.id * 1800,
                     vc.x, vc.y + 0.8f, vc.z, FactoryMap.SECTOR_SUBSOIL);
             core.sealedInChamber = true;
             core.chamberId = vc.id;
@@ -392,15 +392,15 @@ public final class GameWorld {
         }
 
         // Rare Fossils in Fossil Pit (and extra Legendary Fossil in Deep Abyssal Subsoil 2!)
-        lootItems.add(new LootItem(50, LootItem.TYPE_FOSSIL_RARO, "Fóssil Raro: Crânio Irradiado", 13.0f, 22000, -10.0f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
+        lootItems.add(new LootItem(50, LootItem.TYPE_FOSSIL_RARO, "item_fossil_skull", 13.0f, 22000, -10.0f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
         if (map.resourceTier >= 1) {
-            lootItems.add(new LootItem(51, LootItem.TYPE_FOSSIL_RARO, "Fóssil Raro: Espinha Mutante", 13.5f, 25000, 8.0f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
+            lootItems.add(new LootItem(51, LootItem.TYPE_FOSSIL_RARO, "item_fossil_spine", 13.5f, 25000, 8.0f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
         }
         if (map.subsoilFloorCount >= 2) {
-            lootItems.add(new LootItem(52, LootItem.TYPE_FOSSIL_RARO, "FÓSSIL LENDÁRIO DO ABISMO", 14.0f, 34000, -6.0f, YS2 + 0.45f, -12.0f, FactoryMap.SECTOR_SUBSOIL));
-            lootItems.add(new LootItem(61, LootItem.TYPE_EQ_FILTRO, "Filtro P3 do Abismo", 0.3f, 0, 4.0f, YS2 + 0.4f, -6.0f, FactoryMap.SECTOR_SUBSOIL));
+            lootItems.add(new LootItem(52, LootItem.TYPE_FOSSIL_RARO, "item_fossil_abyss", 14.0f, 34000, -6.0f, YS2 + 0.45f, -12.0f, FactoryMap.SECTOR_SUBSOIL));
+            lootItems.add(new LootItem(61, LootItem.TYPE_EQ_FILTRO, "item_filter_abyss", 0.3f, 0, 4.0f, YS2 + 0.4f, -6.0f, FactoryMap.SECTOR_SUBSOIL));
         }
-        lootItems.add(new LootItem(60, LootItem.TYPE_EQ_FILTRO, "Filtro de Máscara Reserva", 0.3f, 0, -14.0f, YS + 0.4f, -15.5f, FactoryMap.SECTOR_SUBSOIL));
+        lootItems.add(new LootItem(60, LootItem.TYPE_EQ_FILTRO, "item_filter_spare", 0.3f, 0, -14.0f, YS + 0.4f, -15.5f, FactoryMap.SECTOR_SUBSOIL));
     }
 
     private void spawnEnemies(Random r) {
@@ -720,7 +720,7 @@ public final class GameWorld {
                         p.onGround = false;
                         p.abruptVoiceCutoff = 2.0f; // Abrupt voice cutoff while sinking!
                         if (p.sinkDepth >= 1.35f) {
-                            eliminatePlayer(p, "Afundou na Água-Cimento do Subsolo");
+                            eliminatePlayer(p, Lang.t("cause_cement"));
                             return;
                         }
                     } else if (depth > 0.05f) {
@@ -858,10 +858,10 @@ public final class GameWorld {
             p.abruptVoiceCutoff = 2.5f; // Voice cuts off abruptly on floor fall!
             audio.play(AudioEngine.SFX_COLLAPSE, 1.0f, 0.95f);
             emitAcousticEvent(p.x, p.y, p.z, 32.0f, p.id, "DESABAMENTO");
-            showBanner("QUEDA NO TÉRREO! Estrondo alertou a Polícia!", 3.5f);
+            showBanner(Lang.t("b_fall_ground"), 3.5f);
             checkFossilImpactDamage(p, impactSpeed);
             if (p.health <= 0f) {
-                eliminatePlayer(p, "Caiu de um piso desabado dos Andares Superiores");
+                eliminatePlayer(p, Lang.t("cause_fall"));
             }
         }
     }
@@ -873,7 +873,7 @@ public final class GameWorld {
             item.applyDamage(0.18f);
             p.itemsRuined++;
             audio.play(AudioEngine.SFX_FOSSIL_CRACK, 0.85f, 1.0f);
-            showBanner("FÓSSIL RACHADO! Valor caiu para R$ " + item.currentValue, 2.5f);
+            showBanner(Lang.f("b_fossil_crack", item.currentValue), 2.5f);
         }
     }
 
@@ -966,14 +966,14 @@ public final class GameWorld {
                         // Warning 1: Dust falling!
                         spawnBurstParticles(cx, slab.y - 0.1f, cz, FactoryMap.SECTOR_UPPER, 8, 0.72f, 0.68f, 0.62f, 0.7f);
                         audio.play3D(AudioEngine.SFX_CREAK, cx, slab.y, cz, lp.x, lp.y, lp.z, 18f, 0.45f);
-                        if (culpritId == localPlayerId) showBanner("PISO FRÁGIL: Poeira caindo! Alivie o peso!", 2.0f);
+                        if (culpritId == localPlayerId) showBanner(Lang.t("b_slab_dust"), 2.0f);
                     } else if (newStage == 2) {
                         // Warning 2: Loud metallic creaks & cracks!
                         spawnBurstParticles(cx, slab.y - 0.1f, cz, FactoryMap.SECTOR_UPPER, 12, 0.65f, 0.55f, 0.48f, 0.9f);
                         audio.play3D(AudioEngine.SFX_CREAK, cx, slab.y, cz, lp.x, lp.y, lp.z, 22f, 0.95f);
                         if (culpritId == localPlayerId) {
                             screenShake = 0.4f;
-                            showBanner("ESTALOS METÁLICOS! O piso vai desabar!", 2.0f);
+                            showBanner(Lang.t("b_slab_crack"), 2.0f);
                         }
                     } else if (newStage == 3) {
                         // Stage 3: COLLAPSE!
@@ -1024,12 +1024,12 @@ public final class GameWorld {
                     p.co2BreathTimer = 1.6f;
                     audio.play(AudioEngine.SFX_CO2_BREATH, 0.75f, 1.0f);
                     if (p.co2Level > 35f) {
-                        showBanner("SUFOCAÇÃO POR CO2! Levante-se ou suba em uma caixa!", 2.2f);
+                        showBanner(Lang.t("b_co2_suffocate"), 2.2f);
                     }
                 }
                 if (p.co2Level >= 100f) {
                     p.health -= dt * 22f;
-                    if (p.health <= 0f) eliminatePlayer(p, "Sufocou silenciosamente no gás CO2");
+                    if (p.health <= 0f) eliminatePlayer(p, Lang.t("cause_co2"));
                 }
             } else {
                 p.co2Level = Math.max(0f, p.co2Level - dt * 30.0f);
@@ -1042,7 +1042,7 @@ public final class GameWorld {
                 if (p.id == localPlayerId && rng.nextFloat() < dt * 1.4f) {
                     audio.play(AudioEngine.SFX_GAS_HISS, 0.5f, 1.1f);
                 }
-                if (p.health <= 0f) eliminatePlayer(p, "Congelado pelo vazamento de Nitrogênio Líquido");
+                if (p.health <= 0f) eliminatePlayer(p, Lang.t("cause_n2"));
             }
 
             // 2. Subsoil Radiation, Água-Cimento & Chemical Lakes
@@ -1083,10 +1083,10 @@ public final class GameWorld {
                         if (p.filterCount > 0) {
                             p.filterCount--;
                             p.filterDurability = 100f;
-                            if (p.id == localPlayerId) showBanner("Filtro de máscara trocado automaticamente! Restam: " + p.filterCount, 2.5f);
+                            if (p.id == localPlayerId) showBanner(Lang.f("b_filter_swap", p.filterCount), 2.5f);
                         } else {
                             p.filterDurability = 0f;
-                            if (p.id == localPlayerId) showBanner("FILTROS ESGOTADOS! Vapor corrosivo e radiação ativos!", 2.8f);
+                            if (p.id == localPlayerId) showBanner(Lang.t("b_filter_empty"), 2.8f);
                         }
                     }
                 } else if (inChemVapor) {
@@ -1100,14 +1100,14 @@ public final class GameWorld {
                 p.peakRadiation = Math.max(p.peakRadiation, p.radiation);
                 if (p.radiation >= 100f) {
                     p.health -= dt * 16.0f;
-                    if (p.health <= 0f) eliminatePlayer(p, "Dose letal de radiação no Subsolo");
+                    if (p.health <= 0f) eliminatePlayer(p, Lang.t("cause_rad"));
                 }
             } else {
                 p.radiation = Math.max(0f, p.radiation - dt * 1.5f);
             }
 
             if (p.health <= 0f && p.status == STATUS_ALIVE) {
-                eliminatePlayer(p, "Sucumbiu aos perigos químicos da Zepasa");
+                eliminatePlayer(p, Lang.t("cause_chem"));
             }
 
             // 3. Single Contador Geiger clicking (warns of radiation & creatures, BUT attracts enemies if left ON!)
@@ -1185,13 +1185,13 @@ public final class GameWorld {
                     if (nextStage == 1) {
                         spawnBurstParticles(cz.cx, cz.y + 4.5f, cz.cz, FactoryMap.SECTOR_SUBSOIL, 10, 0.55f, 0.54f, 0.50f, 0.8f);
                         if (lp.getSector() == FactoryMap.SECTOR_SUBSOIL) {
-                            showBanner("ALERTA NO SUBSOLO: Poeira caindo do teto da escada!", 2.8f);
+                            showBanner(Lang.t("b_sub_dust"), 2.8f);
                         }
                     } else if (nextStage == 2) {
                         audio.play3D(AudioEngine.SFX_CREAK, cz.cx, cz.y + 3f, cz.cz, lp.x, lp.y, lp.z, 30f, 0.95f);
                         if (lp.getSector() == FactoryMap.SECTOR_SUBSOIL) {
                             screenShake = 0.55f;
-                            showBanner("TETO RACHANDO! Desabamento iminente na escada principal!", 2.8f);
+                            showBanner(Lang.t("b_sub_crack"), 2.8f);
                         }
                     } else if (nextStage == 3) {
                         cz.collapsed = true;
@@ -1202,8 +1202,8 @@ public final class GameWorld {
                         if (lp.getSector() == FactoryMap.SECTOR_SUBSOIL) {
                             screenShake = 1.0f;
                             showBanner(cz.blocksMainStair
-                                    ? "ESCADA PRINCIPAL BLOQUEADA! Use a Escada Alternativa (Noroeste)!"
-                                    : "DESABAMENTO NO SUBSOLO! Tremores danificam fósseis soltos!", 4.5f);
+                                    ? Lang.t("b_sub_blocked")
+                                    : Lang.t("b_sub_collapse"), 4.5f);
                         }
                         // Tremor cracks any carried or ground Fossils in Subsoil!
                         for (LootItem it : lootItems) {
@@ -1281,13 +1281,13 @@ public final class GameWorld {
                             if (it.type == LootItem.TYPE_FOSSIL_RARO) {
                                 it.applyDamage(0.30f);
                                 audio.play3D(AudioEngine.SFX_FOSSIL_CRACK, it.x, it.y, it.z, lp.x, lp.y, lp.z, 20f, 0.9f);
-                                showBanner("FÓSSIL CAIU E RACHOU! Valor: R$ " + it.currentValue, 2.5f);
+                                showBanner(Lang.f("b_fossil_drop_crack", it.currentValue), 2.5f);
                             }
                             if (it.type == LootItem.TYPE_RELOGIO_OURO && it.hasWatchAlarm) {
                                 it.alarmTimer = 5.5f;
                                 audio.play3D(AudioEngine.SFX_WATCH_ALARM, it.x, it.y, it.z, lp.x, lp.y, lp.z, 24f, 0.95f);
                                 emitAcousticEvent(it.x, it.y, it.z, 22.0f, -1, "ALARME");
-                                showBanner("ALARME DO RELÓGIO DE OURO DISPAROU!", 2.5f);
+                                showBanner(Lang.t("b_watch_alarm"), 2.5f);
                             }
                         }
                     }
@@ -1299,7 +1299,7 @@ public final class GameWorld {
                                 it.sunk = true;
                                 totalLostValue += it.baseValue;
                                 audio.play3D(AudioEngine.SFX_STEP_SLUDGE, it.x, it.y, it.z, lp.x, lp.y, lp.z, 18f, 0.8f);
-                                showBanner(it.name + " AFUNDOU NA ÁGUA-CIMENTO!", 3.0f);
+                                showBanner(Lang.f("b_item_sunk", it.getDisplayName()), 3.0f);
                             }
                         }
                     }
@@ -1358,7 +1358,7 @@ public final class GameWorld {
                         e.stateTimer = 4.5f;
                         e.attackCooldown = 1.2f; // Grace timer before full chase!
                         if (p.id == localPlayerId) {
-                            showBanner("⚠ POLÍCIA TE VIU! Esconda-se ou desligue a lanterna!", 2.2f);
+                            showBanner(Lang.t("b_police_saw"), 2.2f);
                         }
                     } else if (e.aiState == AI_INVESTIGATE && e.attackCooldown <= 0f) {
                         e.aiState = AI_CHASE;
@@ -1371,7 +1371,7 @@ public final class GameWorld {
                             e.alertSoundCooldown = 5.0f;
                             audio.play3D(AudioEngine.SFX_POLICE_ALERT, e.x, e.y, e.z, lp.x, lp.y, lp.z, 28f, 0.90f);
                         }
-                        if (p.id == localPlayerId) showBanner("POLÍCIA EM PERSEGUIÇÃO! Corra para fora ou suba as escadas!", 2.8f);
+                        if (p.id == localPlayerId) showBanner(Lang.t("b_police_chase"), 2.8f);
                         for (EnemyState other : enemies) {
                             if (other.kind == ENEMY_POLICE && other.id != e.id && other.aiState == AI_PATROL) {
                                 other.aiState = AI_INVESTIGATE;
@@ -1405,7 +1405,7 @@ public final class GameWorld {
                         return;
                     } else {
                         tp.damageFlash = 0.6f;
-                        if (tp.id == localPlayerId) showBanner("POLICIAL QUASE TE AGARROU! CORRA!", 1.2f);
+                        if (tp.id == localPlayerId) showBanner(Lang.t("b_police_grab"), 1.2f);
                     }
                 }
             }
@@ -1467,8 +1467,8 @@ public final class GameWorld {
                 p.damageFlash = 0.85f;
                 p.snakeBites++;
                 audio.play3D(AudioEngine.SFX_SNAKE_HISS, e.x, e.y, e.z, lp.x, lp.y, lp.z, 16f, 0.95f);
-                if (p.id == localPlayerId) showBanner("PICADA DE COBRA! Veneno e lentidão!", 2.5f);
-                if (p.health <= 0f) eliminatePlayer(p, "Envenenado por cobras dos Andares Superiores");
+                if (p.id == localPlayerId) showBanner(Lang.t("b_snake_bite"), 2.5f);
+                if (p.health <= 0f) eliminatePlayer(p, Lang.t("cause_snake"));
             }
         }
 
@@ -1510,8 +1510,8 @@ public final class GameWorld {
                 p.damageFlash = 1.0f;
                 screenShake = 0.7f;
                 audio.play3D(AudioEngine.SFX_CREATURE_ROAR, e.x, e.y, e.z, lp.x, lp.y, lp.z, 28f, 1.0f);
-                if (p.id == localPlayerId) showBanner("ATAQUE DE CRIATURA RADIOATIVA!", 2.4f);
-                if (p.health <= 0f) eliminatePlayer(p, "Eliminado por uma Criatura da Radiação no Subsolo");
+                if (p.id == localPlayerId) showBanner(Lang.t("b_creature_hit"), 2.4f);
+                if (p.health <= 0f) eliminatePlayer(p, Lang.t("cause_creature"));
             }
         }
 
@@ -1521,7 +1521,7 @@ public final class GameWorld {
             PlayerState tp = players[e.targetPlayerId];
             if (!tp.active || tp.status != STATUS_ALIVE || tp.y > -3.2f) {
                 if (tp.active && tp.y > -3.2f && tp.id == localPlayerId) {
-                    showBanner("A Criatura recuou da luz do Térreo — cuidado com a Polícia!", 3.2f);
+                    showBanner(Lang.t("b_creature_retreat"), 3.2f);
                 }
                 e.aiState = AI_RETREAT;
                 e.targetPlayerId = -1;
@@ -1574,11 +1574,11 @@ public final class GameWorld {
         if (p.status != STATUS_ALIVE) return;
         dropAllItemsOf(p);
         p.status = STATUS_ARRESTED;
-        p.causeOfLoss = "Preso pela Polícia no Térreo";
+        p.causeOfLoss = Lang.t("cause_police");
         p.spectatorCamIndex = 0;
         if (p.id == localPlayerId) {
             audio.play(AudioEngine.SFX_POLICE_ALERT, 1.0f, 0.9f);
-            showBanner("VOCÊ FOI PRESO! Entrando nas Câmeras de Segurança da Zepasa (Use o Rádio)!", 5.0f);
+            showBanner(Lang.t("b_arrested"), 5.0f);
         }
     }
 
@@ -1590,7 +1590,7 @@ public final class GameWorld {
         p.spectatorCamIndex = 6; // Start on Subsoil CCTV
         if (p.id == localPlayerId) {
             audio.play(AudioEngine.SFX_CREATURE_ROAR, 0.9f, 0.8f);
-            showBanner("ELIMINADO: " + reason + " — Modo Espectador CCTV ativado!", 5.0f);
+            showBanner(Lang.f("b_eliminated", reason), 5.0f);
         }
     }
 
@@ -1628,7 +1628,7 @@ public final class GameWorld {
 
         // 1. Extraction Van at Ground Yard (Z ~ 24.5)
         if (p.getSector() == FactoryMap.SECTOR_GROUND && Math3D.dist(p.x, p.y, p.z, map.extractX, map.extractY, map.extractZ) < 4.5f) {
-            contextPrompt = "ACIONAR FUGA / EXTRAIR EQUIPE";
+            contextPrompt = Lang.t("ctx_extract");
             contextKind = 4;
             contextTargetId = 0;
             return;
@@ -1637,7 +1637,7 @@ public final class GameWorld {
         // 2. Sealed Vacuum Chambers ("PSSSHHH!")
         for (FactoryMap.VacuumChamber vc : map.vacuumChambers) {
             if (vc.sealed && Math3D.dist(p.x, p.y, p.z, vc.x, vc.y, vc.z) < 3.0f) {
-                contextPrompt = "ROMPER CÂMARA A VÁCUO (BARULHO!)";
+                contextPrompt = Lang.t("ctx_vacuum");
                 contextKind = 2;
                 contextTargetId = vc.id;
                 return;
@@ -1647,7 +1647,7 @@ public final class GameWorld {
         // 3. Preserved Computer Terminals (Lore & Vault Map)
         for (FactoryMap.ComputerTerminal ct : map.terminals) {
             if (Math3D.dist(p.x, p.y, p.z, ct.x, ct.y, ct.z) < 2.8f) {
-                contextPrompt = ct.poweredOn ? "LER ARQUIVO ZEPASA" : "LIGAR COMPUTADOR (PUXA ENERGIA)";
+                contextPrompt = ct.poweredOn ? Lang.t("ctx_pc_read") : Lang.t("ctx_pc_on");
                 contextKind = 3;
                 contextTargetId = ct.id;
                 return;
@@ -1658,7 +1658,7 @@ public final class GameWorld {
         for (LootItem it : lootItems) {
             if (it.pickedUp && it.carrierId != p.id && it.supportsDualCarry() && it.helperId < 0) {
                 if (Math3D.dist(p.x, p.y, p.z, it.x, it.y, it.z) < 3.0f) {
-                    contextPrompt = "CARREGAR EM DUPLA: " + it.name;
+                    contextPrompt = Lang.f("ctx_dual_carry", it.getDisplayName());
                     contextKind = 5;
                     contextTargetId = it.id;
                     return;
@@ -1678,8 +1678,9 @@ public final class GameWorld {
             }
         }
         if (best != null) {
-            String valStr = best.isEquipment() ? "" : (" (R$ " + best.currentValue + " | " + String.format("%.1fkg", best.weightKg) + ")");
-            contextPrompt = "PEGAR: " + best.name + valStr;
+            String cur = "pt".equals(Lang.getCode()) ? "R$" : "$";
+            String valStr = best.isEquipment() ? "" : (" (" + cur + " " + best.currentValue + " | " + String.format("%.1fkg", best.weightKg) + ")");
+            contextPrompt = Lang.f("ctx_pickup", best.getDisplayName(), valStr);
             contextKind = 1;
             contextTargetId = best.id;
         }
@@ -1713,7 +1714,7 @@ public final class GameWorld {
                     screenShake = 0.5f;
                     spawnBurstParticles(vc.x, vc.y + 1.2f, vc.z, FactoryMap.SECTOR_SUBSOIL, 16, 0.82f, 0.90f, 0.95f, 0.9f);
                     emitAcousticEvent(vc.x, vc.y, vc.z, 38.0f, p.id, "DESCOMPRESSAO_VACUO");
-                    showBanner("PSSSHHH!! Câmara despressurizada — CRIATURAS ATRAÍDAS!", 3.5f);
+                    showBanner(Lang.t("b_vac_opened"), 3.5f);
                     return;
                 }
             }
@@ -1747,7 +1748,7 @@ public final class GameWorld {
             if (it != null && it.pickedUp && it.supportsDualCarry() && it.helperId < 0) {
                 it.helperId = p.id;
                 audio.play(AudioEngine.SFX_PICKUP, 0.7f, 1.0f);
-                showBanner("Carregamento em dupla ativado! Velocidade aumentada.", 2.5f);
+                showBanner(Lang.t("b_dual_active"), 2.5f);
                 return;
             }
         }
@@ -1760,20 +1761,20 @@ public final class GameWorld {
                 p.hasFlashlight = true;
                 p.flashlightOn = true;
                 it.extracted = true; // Consumed into equipment slot
-                showBanner("Lanterna Tática equipada!", 2.0f);
+                showBanner(Lang.t("b_eq_flashlight"), 2.0f);
                 return;
             }
             if (it.type == LootItem.TYPE_EQ_GEIGER) {
                 p.hasGeiger = true;
                 p.geigerOn = true;
                 it.extracted = true;
-                showBanner("Contador Geiger (ÚNICO) equipado! Desligue para não atrair inimigos.", 3.0f);
+                showBanner(Lang.t("b_eq_geiger"), 3.0f);
                 return;
             }
             if (it.type == LootItem.TYPE_EQ_FILTRO) {
                 p.filterCount++;
                 it.extracted = true;
-                showBanner("Filtro de Máscara guardado! Total: " + p.filterCount, 2.0f);
+                showBanner(Lang.f("b_eq_filter", p.filterCount), 2.0f);
                 return;
             }
 
@@ -1859,7 +1860,7 @@ public final class GameWorld {
         PlayerState p = localPlayer();
         if (p.status != STATUS_ALIVE) return;
         if (!p.hasFlashlight) {
-            showBanner("Sem lanterna! Pegue uma na Sala de Equipamentos (Oeste do Térreo).", 2.4f);
+            showBanner(Lang.t("b_no_flashlight"), 2.4f);
             return;
         }
         p.flashlightOn = !p.flashlightOn;
@@ -1870,12 +1871,12 @@ public final class GameWorld {
         PlayerState p = localPlayer();
         if (p.status != STATUS_ALIVE) return;
         if (!p.hasGeiger) {
-            showBanner("A equipe só possui 1 Contador Geiger (Sala de Equipamentos).", 2.4f);
+            showBanner(Lang.t("b_no_geiger"), 2.4f);
             return;
         }
         p.geigerOn = !p.geigerOn;
         audio.play(AudioEngine.SFX_GEIGER, 0.6f, 1.0f);
-        showBanner(p.geigerOn ? "Contador Geiger LIGADO (Cuidado: cliques atraem inimigos!)" : "Contador Geiger DESLIGADO", 2.2f);
+        showBanner(p.geigerOn ? Lang.t("b_geiger_on") : Lang.t("b_geiger_off"), 2.2f);
     }
 
     public void actionSetRadioPtt(boolean held) {
@@ -1955,34 +1956,34 @@ public final class GameWorld {
             }
         }
         if (worst.slabsBroken > 0) {
-            disasterAwardTitle = "PRÊMIO PESO-PESADO: " + worst.name;
-            disasterAwardDesc = "Quebrou " + worst.slabsBroken + " laje(s) frágil(eis) e caiu de cabeça no Térreo!";
+            disasterAwardTitle = Lang.f("award_heavy_t", worst.name);
+            disasterAwardDesc = Lang.f("award_heavy_d", worst.slabsBroken);
         } else if (worst.policeAlerts > 0) {
-            disasterAwardTitle = "PRÊMIO SIRENE AMBULANTE: " + worst.name;
-            disasterAwardDesc = "Chamou a Polícia " + worst.policeAlerts + " vez(es) fazendo barulho no Térreo!";
+            disasterAwardTitle = Lang.f("award_siren_t", worst.name);
+            disasterAwardDesc = Lang.f("award_siren_d", worst.policeAlerts);
         } else if (worst.itemsRuined > 0) {
-            disasterAwardTitle = "PRÊMIO MÃO DE ALFACE: " + worst.name;
-            disasterAwardDesc = "Rachou/danificou " + worst.itemsRuined + " relíquia(s) valiosa(s)!";
+            disasterAwardTitle = Lang.f("award_butter_t", worst.name);
+            disasterAwardDesc = Lang.f("award_butter_d", worst.itemsRuined);
         } else if (worst.snakeBites > 0) {
-            disasterAwardTitle = "PRÊMIO ENCANTADOR DE COBRAS: " + worst.name;
-            disasterAwardDesc = "Levou " + worst.snakeBites + " picada(s) nos Andares Superiores!";
+            disasterAwardTitle = Lang.f("award_snake_t", worst.name);
+            disasterAwardDesc = Lang.f("award_snake_d", worst.snakeBites);
         } else if (worst.peakRadiation > 40f) {
-            disasterAwardTitle = "PRÊMIO LÂMPADA FLUORESCENTE: " + worst.name;
-            disasterAwardDesc = "Absorveu " + Math.round(worst.peakRadiation) + "% de radiação no Subsolo!";
+            disasterAwardTitle = Lang.f("award_glow_t", worst.name);
+            disasterAwardDesc = Lang.f("award_glow_d", Math.round(worst.peakRadiation));
         } else {
-            disasterAwardTitle = "PRÊMIO LADRÃO FANTASMA: " + worst.name;
-            disasterAwardDesc = "Passou pela fábrica sem provocar grandes desastres!";
+            disasterAwardTitle = Lang.f("award_ghost_t", worst.name);
+            disasterAwardDesc = Lang.t("award_ghost_d");
         }
 
         // FAMA pillar highlight
         if (totalExtractedValue >= 25000) {
-            fameHighlight = "LENDAS DO SUBMUNDO — Assalto histórico noticiado em todos os jornais!";
+            fameHighlight = Lang.t("fame_legend");
         } else if (totalExtractedValue >= 10000) {
-            fameHighlight = "PROFISSIONAIS AUDACIOSOS — A Zepasa nunca mais será a mesma.";
+            fameHighlight = Lang.t("fame_pro");
         } else if (totalExtractedValue > 0) {
-            fameHighlight = "SOBREVIVENTES SORTUDOS — Saíram vivos com alguns trocados.";
+            fameHighlight = Lang.t("fame_lucky");
         } else {
-            fameHighlight = "FIASCO TOTAL — Saíram de mãos vazias (ou algemados)!";
+            fameHighlight = Lang.t("fame_fiasco");
         }
 
         if (callback != null) callback.onMatchEnded();

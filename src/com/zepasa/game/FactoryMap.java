@@ -286,15 +286,15 @@ public final class FactoryMap {
     }
 
     public String getSizeLabel() {
-        if (sizeTier == 0) return "COMPACTA";
-        if (sizeTier == 2) return "MEGACOMPLEXO";
-        return "PADRÃO";
+        if (sizeTier == 0) return Lang.t("size_compact");
+        if (sizeTier == 2) return Lang.t("size_mega");
+        return Lang.t("size_standard");
     }
 
     public String getResourceLabel() {
-        if (resourceTier == 0) return "ESCASSOS";
-        if (resourceTier == 2) return "ABUNDANTES";
-        return "NORMAIS";
+        if (resourceTier == 0) return Lang.t("res_scarce");
+        if (resourceTier == 2) return Lang.t("res_abundant");
+        return Lang.t("res_normal");
     }
 
     public int getTotalFloors() {
@@ -302,8 +302,8 @@ public final class FactoryMap {
     }
 
     public String getProfileSummary() {
-        return getSizeLabel() + " • " + getTotalFloors() + " ANDARES ("
-                + upperFloorCount + "S/T/" + subsoilFloorCount + "B) • RECURSOS " + getResourceLabel();
+        return Lang.f("map_profile_fmt", getSizeLabel(), getTotalFloors(),
+                upperFloorCount, subsoilFloorCount, getResourceLabel());
     }
 
     /** Completely regenerates the vertical factory layout, floor count, rooms, hazards & props from seed! */
@@ -791,18 +791,18 @@ public final class FactoryMap {
     }
 
     private void buildCameras() {
-        cctvCameras.add(new SecurityCamera("CAM-01 // TÉRREO - SAGUÃO NOTURNO", SECTOR_GROUND, -13f, Y_GROUND + 5.2f, 14f, -35f, -22f));
-        cctvCameras.add(new SecurityCamera("CAM-02 // TÉRREO - PÁTIO / VAN", SECTOR_GROUND, 13f, Y_GROUND + 5.0f, 18f, 145f, -20f));
-        cctvCameras.add(new SecurityCamera("CAM-03 // TÉRREO - ACESSO SUBSOLO", SECTOR_GROUND, 12f, Y_GROUND + 4.8f, 4f, -145f, -22f));
+        cctvCameras.add(new SecurityCamera("cam_01", SECTOR_GROUND, -13f, Y_GROUND + 5.2f, 14f, -35f, -22f));
+        cctvCameras.add(new SecurityCamera("cam_02", SECTOR_GROUND, 13f, Y_GROUND + 5.0f, 18f, 145f, -20f));
+        cctvCameras.add(new SecurityCamera("cam_03", SECTOR_GROUND, 12f, Y_GROUND + 4.8f, 4f, -145f, -22f));
         if (upperFloorCount >= 1) {
-            cctvCameras.add(new SecurityCamera("CAM-04 // SUPERIOR 1 - LAJES FRÁGEIS", SECTOR_UPPER, -11f, Y_UPPER + 5.0f, 7f, -135f, -28f));
-            cctvCameras.add(new SecurityCamera("CAM-05 // SUPERIOR 1 - NITROGÊNIO N2", SECTOR_UPPER, 13f, Y_UPPER + 4.8f, -23f, 45f, -20f));
+            cctvCameras.add(new SecurityCamera("cam_04", SECTOR_UPPER, -11f, Y_UPPER + 5.0f, 7f, -135f, -28f));
+            cctvCameras.add(new SecurityCamera("cam_05", SECTOR_UPPER, 13f, Y_UPPER + 4.8f, -23f, 45f, -20f));
         }
         if (upperFloorCount >= 2) {
-            cctvCameras.add(new SecurityCamera("CAM-06 // SUPERIOR 2 - COFRES ALTOS", SECTOR_UPPER, -11f, Y_UPPER_2 + 4.8f, 7f, -135f, -25f));
+            cctvCameras.add(new SecurityCamera("cam_06", SECTOR_UPPER, -11f, Y_UPPER_2 + 4.8f, 7f, -135f, -25f));
         }
-        cctvCameras.add(new SecurityCamera("CAM-07 // SUBSOLO - ÁGUA-CIMENTO", SECTOR_SUBSOIL, -13f, Y_SUBSOIL + 4.8f, -11f, -135f, -25f));
-        cctvCameras.add(new SecurityCamera("CAM-08 // SUBSOLO - LABORATÓRIO", SECTOR_SUBSOIL, -10f, Y_SUBSOIL + 4.6f, 11f, 55f, -22f));
+        cctvCameras.add(new SecurityCamera("cam_07", SECTOR_SUBSOIL, -13f, Y_SUBSOIL + 4.8f, -11f, -135f, -25f));
+        cctvCameras.add(new SecurityCamera("cam_08", SECTOR_SUBSOIL, -10f, Y_SUBSOIL + 4.6f, 11f, 55f, -22f));
     }
 
     public static int sectorFromY(float y) {
@@ -812,9 +812,9 @@ public final class FactoryMap {
     }
 
     public static String sectorName(int sector) {
-        if (sector == SECTOR_UPPER) return "ANDARES SUPERIORES";
-        if (sector == SECTOR_SUBSOIL) return "SUBSOLO";
-        return "TÉRREO";
+        if (sector == SECTOR_UPPER) return Lang.t("sector_upper");
+        if (sector == SECTOR_SUBSOIL) return Lang.t("sector_subsoil");
+        return Lang.t("sector_ground");
     }
 
     public boolean isOccluded(float x1, float y1, float z1, float x2, float y2, float z2) {

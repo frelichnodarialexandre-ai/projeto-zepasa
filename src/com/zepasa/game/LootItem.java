@@ -19,7 +19,8 @@ public final class LootItem {
 
     public final int id;
     public final int type;
-    public final String name;
+    public final String nameKey;
+    public final int nameArg;
     public final float weightKg;
     public final int baseValue;
     public int currentValue;
@@ -43,11 +44,17 @@ public final class LootItem {
     public float tickTimer = 0f;
     public boolean waterDamaged = false;
 
-    public LootItem(int id, int type, String name, float weightKg, int baseValue,
+    public LootItem(int id, int type, String nameKey, float weightKg, int baseValue,
+                    float x, float y, float z, int sector) {
+        this(id, type, nameKey, -1, weightKg, baseValue, x, y, z, sector);
+    }
+
+    public LootItem(int id, int type, String nameKey, int nameArg, float weightKg, int baseValue,
                     float x, float y, float z, int sector) {
         this.id = id;
         this.type = type;
-        this.name = name;
+        this.nameKey = nameKey;
+        this.nameArg = nameArg;
         this.weightKg = weightKg;
         this.baseValue = baseValue;
         this.currentValue = baseValue;
@@ -55,6 +62,10 @@ public final class LootItem {
         this.y = y;
         this.z = z;
         this.sector = sector;
+    }
+
+    public String getDisplayName() {
+        return nameArg >= 0 ? Lang.f(nameKey, nameArg) : Lang.t(nameKey);
     }
 
     public boolean isEquipment() {

@@ -20,6 +20,7 @@ public final class GameSettings {
     public float touchSensitivity = 1.0f; // 0.4f .. 2.4f
     public boolean micEnabled = true;
     public String playerName = "Ladrão";
+    public String languageCode = "";      // Empty = auto-detect device locale (default pt)
 
     public void load(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -28,7 +29,8 @@ public final class GameSettings {
         targetFps = sp.getInt("target_fps", 60);
         touchSensitivity = sp.getFloat("touch_sens", 1.0f);
         micEnabled = sp.getBoolean("mic_enabled", true);
-        playerName = sp.getString("player_name", "Ladrão-" + (10 + (int) (Math.random() * 89)));
+        languageCode = sp.getString("lang_code", "");
+        playerName = sp.getString("player_name", "Player-" + (10 + (int) (Math.random() * 89)));
     }
 
     public void save(Context ctx) {
@@ -39,6 +41,7 @@ public final class GameSettings {
                 .putInt("target_fps", targetFps)
                 .putFloat("touch_sens", touchSensitivity)
                 .putBoolean("mic_enabled", micEnabled)
+                .putString("lang_code", languageCode)
                 .putString("player_name", playerName)
                 .apply();
     }
@@ -70,8 +73,8 @@ public final class GameSettings {
     }
 
     public String getQualityLabel() {
-        if (qualityPreset == QUALITY_VERY_LOW) return "Muito Baixo";
-        if (qualityPreset == QUALITY_LOW) return "Baixo";
-        return "Médio";
+        if (qualityPreset == QUALITY_VERY_LOW) return Lang.t("qual_very_low");
+        if (qualityPreset == QUALITY_LOW) return Lang.t("qual_low");
+        return Lang.t("qual_medium");
     }
 }

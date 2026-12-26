@@ -128,7 +128,7 @@ public final class NetworkManager implements VoiceManager.VoicePacketListener {
             return true;
         } catch (Exception e) {
             Log.e(TAG, "Host start failed", e);
-            if (lobbyListener != null) lobbyListener.onNetworkError("Erro ao abrir porta Wi-Fi: " + e.getMessage());
+            if (lobbyListener != null) lobbyListener.onNetworkError(Lang.f("net_host_err", e.getMessage()));
             return false;
         }
     }
@@ -149,13 +149,13 @@ public final class NetworkManager implements VoiceManager.VoicePacketListener {
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
                 DataOutputStream dos = new DataOutputStream(bos);
                 dos.writeByte(PKT_JOIN_REQ);
-                dos.writeUTF(playerName == null ? "Ladrão" : playerName);
+                dos.writeUTF(playerName == null ? Lang.t("default_thief") : playerName);
                 byte[] pkt = bos.toByteArray();
                 DatagramPacket dp = new DatagramPacket(pkt, pkt.length, hostAddr, GAME_PORT);
                 socket.send(dp);
             } catch (Exception e) {
                 Log.e(TAG, "Client connect failed", e);
-                if (lobbyListener != null) lobbyListener.onNetworkError("Falha ao conectar: " + e.getMessage());
+                if (lobbyListener != null) lobbyListener.onNetworkError(Lang.f("net_connect_err", e.getMessage()));
             }
         });
         return true;

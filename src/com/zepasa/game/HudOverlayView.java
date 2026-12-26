@@ -209,21 +209,21 @@ public final class HudOverlayView extends View {
             pText.setColor(Color.argb(110, 220, 220, 220));
             pText.setTextAlign(Paint.Align.CENTER);
             pText.setTextSize(10f * dp);
-            c.drawText("MOVER", 90f * dp, vh - 76f * dp, pText);
+            c.drawText(Lang.t("hud_move"), 90f * dp, vh - 76f * dp, pText);
             pText.setTextAlign(Paint.Align.LEFT);
         }
 
         // === 7. ERGONOMIC CONTROL BUTTONS ===
-        drawButton(c, btnStealth, world.inputStealthLock ? "LENTO: ON" : "LENTO", world.inputStealthLock, Color.argb(135, 34, 48, 38));
-        drawButton(c, btnSprint, world.inputSprintLock ? "CORRER: ON" : "CORRER", world.inputSprintLock, Color.argb(135, 58, 44, 28));
-        drawButton(c, btnRadioPtt, lp.radioPtt ? "RÁDIO: NO AR" : "RÁDIO (PTT)", lp.radioPtt, Color.argb(145, 42, 56, 72));
+        drawButton(c, btnStealth, world.inputStealthLock ? Lang.t("hud_slow_on") : Lang.t("hud_slow"), world.inputStealthLock, Color.argb(135, 34, 48, 38));
+        drawButton(c, btnSprint, world.inputSprintLock ? Lang.t("hud_run_on") : Lang.t("hud_run"), world.inputSprintLock, Color.argb(135, 58, 44, 28));
+        drawButton(c, btnRadioPtt, lp.radioPtt ? Lang.t("hud_radio_on") : Lang.t("hud_radio"), lp.radioPtt, Color.argb(145, 42, 56, 72));
 
-        drawButton(c, btnJump, "PULAR", false, Color.argb(135, 34, 38, 36));
-        drawButton(c, btnCrouch, lp.crouching ? "AGACH." : "AGACHAR", lp.crouching, Color.argb(135, 34, 38, 36));
-        drawButton(c, btnDrop, "LARGAR/\nJOGAR", dropPointerId != -1, Color.argb(135, 62, 42, 34));
-        drawButton(c, btnFlashlight, lp.flashlightOn ? "LUZ: ON" : "LANTERNA", lp.flashlightOn, Color.argb(135, 62, 58, 28));
+        drawButton(c, btnJump, Lang.t("hud_jump"), false, Color.argb(135, 34, 38, 36));
+        drawButton(c, btnCrouch, lp.crouching ? Lang.t("hud_crouch_on") : Lang.t("hud_crouch"), lp.crouching, Color.argb(135, 34, 38, 36));
+        drawButton(c, btnDrop, Lang.t("hud_drop"), dropPointerId != -1, Color.argb(135, 62, 42, 34));
+        drawButton(c, btnFlashlight, lp.flashlightOn ? Lang.t("hud_light_on") : Lang.t("hud_light"), lp.flashlightOn, Color.argb(135, 62, 58, 28));
         if (lp.hasGeiger) {
-            drawButton(c, btnGeiger, lp.geigerOn ? "GEIGER\nON" : "GEIGER\nOFF", lp.geigerOn, Color.argb(145, 80, 68, 22));
+            drawButton(c, btnGeiger, lp.geigerOn ? Lang.t("hud_geiger_on") : Lang.t("hud_geiger_off"), lp.geigerOn, Color.argb(145, 80, 68, 22));
         }
 
         // Contextual Interact Button — ONLY visible when an interactive object is in front of player!
@@ -249,7 +249,7 @@ public final class HudOverlayView extends View {
             pTextBold.setColor(Color.argb(230, 235, 220, 170));
             pTextBold.setTextAlign(Paint.Align.CENTER);
             pTextBold.setTextSize(14f * dp);
-            c.drawText("⚠ SUFOCAÇÃO POR CO2 (" + Math.round(lp.co2Level) + "%) — FIQUE DE PÉ!", vw * 0.5f, vh * 0.24f, pTextBold);
+            c.drawText(Lang.f("hud_co2_warn", Math.round(lp.co2Level)), vw * 0.5f, vh * 0.24f, pTextBold);
             pTextBold.setTextAlign(Paint.Align.LEFT);
         }
 
@@ -287,7 +287,7 @@ public final class HudOverlayView extends View {
     private void drawTopLeftHud(Canvas c, GameWorld.PlayerState lp) {
         float x = 12f * dp;
         float y = 10f * dp;
-        float panelW = 232f * dp;
+        float panelW = 240f * dp;
         float panelH = 128f * dp;
 
         pFill.setColor(Color.argb(156, 12, 16, 15));
@@ -304,29 +304,29 @@ public final class HudOverlayView extends View {
         c.drawText(FactoryMap.sectorName(sec), x + 8f * dp, y + 16f * dp, pTextBold);
 
         // Health bar
-        drawMiniBar(c, x + 8f * dp, y + 23f * dp, 102f * dp, 9f * dp, lp.health / 100f,
-                Color.rgb(195, 58, 52), "VIDA " + Math.round(lp.health));
+        drawMiniBar(c, x + 8f * dp, y + 23f * dp, 106f * dp, 9f * dp, lp.health / 100f,
+                Color.rgb(195, 58, 52), Lang.f("hud_hp", Math.round(lp.health)));
         // Backpack weight bar (warns when heavy over fragile floors!)
         float weightFrac = Math3D.clamp(lp.totalWeightKg / 24f, 0f, 1f);
         int wCol = weightFrac > 0.65f ? Color.rgb(235, 115, 42) : Color.rgb(205, 178, 84);
-        drawMiniBar(c, x + 118f * dp, y + 23f * dp, 104f * dp, 9f * dp, weightFrac,
-                wCol, String.format("PESO %.1fkg", lp.totalWeightKg));
+        drawMiniBar(c, x + 122f * dp, y + 23f * dp, 108f * dp, 9f * dp, weightFrac,
+                wCol, Lang.f("hud_weight", lp.totalWeightKg));
 
         // Radiation bar
-        drawMiniBar(c, x + 8f * dp, y + 46f * dp, 102f * dp, 9f * dp, lp.radiation / 100f,
-                Color.rgb(152, 222, 54), "RAD " + Math.round(lp.radiation) + "%");
+        drawMiniBar(c, x + 8f * dp, y + 46f * dp, 106f * dp, 9f * dp, lp.radiation / 100f,
+                Color.rgb(152, 222, 54), Lang.f("hud_rad", Math.round(lp.radiation)));
         // Mask Filter bar
-        drawMiniBar(c, x + 118f * dp, y + 46f * dp, 104f * dp, 9f * dp, lp.filterDurability / 100f,
-                Color.rgb(88, 178, 220), "FILTRO x" + lp.filterCount);
+        drawMiniBar(c, x + 122f * dp, y + 46f * dp, 108f * dp, 9f * dp, lp.filterDurability / 100f,
+                Color.rgb(88, 178, 220), Lang.f("hud_filter", lp.filterCount));
 
         // Discrete Noise Level meter (6 bars reacting to footsteps + live mic!)
         pText.setTextSize(9.5f * dp);
         pText.setColor(Color.rgb(205, 210, 200));
-        String micTag = world.voice.isMicActive() ? "BARULHO (MIC ON):" : "BARULHO (SEM MIC):";
+        String micTag = world.voice.isMicActive() ? Lang.t("hud_noise_mic_on") : Lang.t("hud_noise_mic_off");
         c.drawText(micTag, x + 8f * dp, y + 73f * dp, pText);
         int litBars = Math.round(lp.noiseLevel * 6f);
         for (int i = 0; i < 6; i++) {
-            float bx = x + 122f * dp + i * 15f * dp;
+            float bx = x + 126f * dp + i * 16f * dp;
             pFill.setColor(i < litBars
                     ? (i >= 4 ? Color.rgb(235, 65, 45) : Color.rgb(235, 195, 65))
                     : Color.argb(75, 120, 125, 120));
@@ -337,10 +337,10 @@ public final class HudOverlayView extends View {
         LootItem held = lp.heldItemId >= 0 ? world.findLoot(lp.heldItemId) : null;
         String itemText;
         if (held != null) {
-            itemText = "MÃO: " + held.name + " (R$" + held.currentValue + ")"
-                    + (held.helperId >= 0 ? " [DUPLA]" : "");
+            itemText = Lang.f("hud_hand_item", held.getDisplayName(), held.currentValue)
+                    + (held.helperId >= 0 ? Lang.t("hud_dual_tag") : "");
         } else {
-            itemText = "MÃO: Vazia  |  Mochila: " + lp.backpackIds.size() + " itens";
+            itemText = Lang.f("hud_hand_empty", lp.backpackIds.size());
         }
         pText.setColor(Color.rgb(245, 232, 168));
         pText.setTextSize(9.8f * dp);
@@ -350,8 +350,8 @@ public final class HudOverlayView extends View {
         int loreN = 0;
         for (boolean b : world.loreUnlocked) if (b) loreN++;
         pText.setColor(Color.rgb(148, 212, 165));
-        c.drawText("ARQUIVOS: " + loreN + "/" + LoreDatabase.ENTRIES.length
-                + (world.vaultMapRevealed ? "  •  COFRES MARCADOS" : ""), x + 8f * dp, y + 105f * dp, pText);
+        c.drawText(Lang.f("hud_files", loreN, LoreDatabase.ENTRIES.length)
+                + (world.vaultMapRevealed ? Lang.t("hud_vaults_marked") : ""), x + 8f * dp, y + 105f * dp, pText);
 
         // Randomized procedural map profile badge (size / floors / resources)
         pText.setColor(Color.rgb(172, 198, 214));
@@ -396,19 +396,19 @@ public final class HudOverlayView extends View {
 
         FactoryMap.SecurityCamera cam = world.map.cctvCameras.get(lp.spectatorCamIndex % world.map.cctvCameras.size());
         pFill.setColor(Color.argb(170, 10, 18, 12));
-        c.drawRect(14f * dp, 12f * dp, 380f * dp, 68f * dp, pFill);
+        c.drawRect(14f * dp, 12f * dp, 410f * dp, 68f * dp, pFill);
         pTextBold.setColor(Color.rgb(120, 245, 138));
         pTextBold.setTextSize(13f * dp);
-        c.drawText("● REC // ZEPASA CFTV — " + cam.label, 22f * dp, 32f * dp, pTextBold);
+        c.drawText(Lang.f("hud_cctv_prefix", Lang.t(cam.label)), 22f * dp, 32f * dp, pTextBold);
         pText.setColor(Color.rgb(225, 195, 125));
         pText.setTextSize(11f * dp);
-        String reason = lp.status == GameWorld.STATUS_ARRESTED ? "PRESO PELA POLÍCIA" : "ELIMINADO";
-        c.drawText("MODO ESPECTADOR (" + reason + ") — Oriente o time pelo Rádio!", 22f * dp, 54f * dp, pText);
+        String reason = lp.status == GameWorld.STATUS_ARRESTED ? Lang.t("hud_spectator_arrested") : Lang.t("hud_spectator_eliminated");
+        c.drawText(Lang.f("hud_spectator_sub", reason), 22f * dp, 54f * dp, pText);
 
         drawButton(c, btnPause, "II", false, Color.argb(165, 22, 32, 24));
-        drawButton(c, btnCamPrev, "< CAM ANTERIOR", false, Color.argb(175, 22, 42, 26));
-        drawButton(c, btnCamNext, "PRÓXIMA CAM >", false, Color.argb(175, 22, 42, 26));
-        drawButton(c, btnRadioPtt, lp.radioPtt ? "RÁDIO: NO AR" : "RÁDIO (CHIADO)", lp.radioPtt, Color.argb(175, 42, 56, 72));
+        drawButton(c, btnCamPrev, Lang.t("hud_cam_prev"), false, Color.argb(175, 22, 42, 26));
+        drawButton(c, btnCamNext, Lang.t("hud_cam_next"), false, Color.argb(175, 22, 42, 26));
+        drawButton(c, btnRadioPtt, lp.radioPtt ? Lang.t("hud_radio_on") : Lang.t("hud_radio_static"), lp.radioPtt, Color.argb(175, 42, 56, 72));
     }
 
     private void drawButton(Canvas c, RectF r, String label, boolean active, int bgColor) {
