@@ -44,10 +44,10 @@ public final class ShaderProgram {
     public int aExtraLightPos, aExtraLightColor, aExtraLightCount;
     public int aFogColor, aFogStart, aFogEnd, aCamPos;
 
-    // FX, Sky, Blit uniforms
+    // FX, Sky, Blit Post-Process uniforms
     public int fxMVP, fxColor;
     public int skyMVP, skyHorizon, skyZenith;
-    public int blitTex;
+    public int blitTex, blitTime, blitTerror, blitGlitch;
 
     private static final String ACES_GLSL =
             "vec3 acesToneMap(vec3 x) {\n" +
@@ -343,8 +343,41 @@ public final class ShaderProgram {
             "precision mediump float;\n" +
             "in vec2 vUv;\n" +
             "uniform sampler2D uTex;\n" +
+            "uniform highp float uTime;\n" +
+            "uniform float uTerror;\n" +
+            "uniform float uGlitch;\n" +
             "out vec4 fragColor;\n" +
-            "void main() { fragColor = texture(uTex, vUv); }\n";
+            "void main() {\n" +
+            "    vec2 uv = vUv;\n" +
+            "    // Glitch tear on jumpscare / high radiation\n" +
+            "    if (uGlitch > 0.02) {\n" +
+            "        float tear = sin(uv.y * 95.0 + uTime * 60.0) * 0.008 * uGlitch;\n" +
+            "        uv.x = clamp(uv.x + tear, 0.0, 1.0);\n" +
+            "    }\n" +
+            "    // Subtle chromatic aberration (intensifies with terror & glitch)\n" +
+            "    vec2 d = uv - vec2(0.5);\n" +
+            "    float ca = (0.0014 + uTerror * 0.0032 + uGlitch * 0.009) * length(d);\n" +
+            "    float r = texture(uTex, clamp(uv + d * ca, 0.0, 1.0)).r;\n" +
+            "    float g = texture(uTex, uv).g;\n" +
+            "    float b = texture(uTex, clamp(uv - d * ca, 0.0, 1.0)).b;\n" +
+            "    vec3 col = vec3(r, g, b);\n" +
+            "    // Cold gritty survival-horror color grading (desaturated teal shadows + warm rust mids)\n" +
+            "    float luma = dot(col, vec3(0.299, 0.587, 0.114));\n" +
+            "    col = mix(vec3(luma), col, 0.80);\n" +
+            "    col *= vec3(0.95, 0.99, 1.04);\n" +
+            "    // Bodycam sensor film grain (gives dark surfaces gritty photographic texture!)\n" +
+            "    float n = fract(sin(dot(uv * vec2(420.0, 260.0) + vec2(uTime * 17.3, uTime * 31.7), vec2(12.9898, 78.233))) * 43758.5453);\n" +
+            "    col += (n - 0.5) * (0.042 + uTerror * 0.045 + uGlitch * 0.09);\n" +
+            "    // Creeping dark horror vignette tightening with heartbeat/terror\n" +
+            "    float rad = length(d * vec2(1.18, 1.05));\n" +
+            "    float vig = 1.0 - smoothstep(0.38 - uTerror * 0.14, 0.92 - uTerror * 0.16, rad);\n" +
+            "    col *= mix(0.22, 1.0, vig);\n" +
+            "    // Subtle panic crimson edge pulse when terror is extreme\n" +
+            "    if (uTerror > 0.55) {\n" +
+            "        col.r += (1.0 - vig) * (uTerror - 0.55) * 0.42;\n" +
+            "    }\n" +
+            "    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n" +
+            "}\n";
 
     public void init() {
         worldProg = link(WORLD_VERT, WORLD_FRAG);
@@ -426,6 +459,9 @@ public final class ShaderProgram {
 
         blitProg = link(BLIT_VERT, BLIT_FRAG);
         blitTex = GLES30.glGetUniformLocation(blitProg, "uTex");
+        blitTime = GLES30.glGetUniformLocation(blitProg, "uTime");
+        blitTerror = GLES30.glGetUniformLocation(blitProg, "uTerror");
+        blitGlitch = GLES30.glGetUniformLocation(blitProg, "uGlitch");
     }
 
     private static int compile(int type, String src) {

@@ -39,13 +39,23 @@ public final class AudioEngine {
     public static final int SFX_FOSSIL_CRACK = 16;
     public static final int SFX_RADIO_CLICK = 17;
     public static final int SFX_CO2_BREATH = 18;
-    public static final int SFX_COUNT = 19;
+    public static final int SFX_HEARTBEAT = 19;
+    public static final int SFX_AMBIENT_DRONE = 20;
+    public static final int SFX_THUNDER = 21;
+    public static final int SFX_JUMPSCARE = 22;
+    public static final int SFX_METAL_BANG = 23;
+    public static final int SFX_FLASH_FLICKER = 24;
+    public static final int SFX_CREATURE_STEP = 25;
+    public static final int SFX_WHISPER_STATIC = 26;
+    public static final int SFX_COUNT = 27;
 
     private static final String[] SFX_FILES = {
             "step_concrete", "step_grass", "step_sludge", "creak", "collapse",
             "vacuum_pssh", "geiger_click", "drip", "spark", "watch_alarm",
             "snake_hiss", "police_alert", "creature_roar", "gas_hiss",
-            "computer_boot", "pickup", "fossil_crack", "radio_click", "co2_breath"
+            "computer_boot", "pickup", "fossil_crack", "radio_click", "co2_breath",
+            "heartbeat", "ambient_drone", "thunder", "jumpscare_sting",
+            "metal_bang", "flashlight_flicker", "creature_step", "whisper_static"
     };
 
     private static final class VoiceChannel {

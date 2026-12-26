@@ -36,7 +36,7 @@ public final class NetworkManager implements VoiceManager.VoicePacketListener {
     public static final int ACT_THROW = 3;
 
     public interface LobbyListener {
-        void onConnectedAsClient(int assignedPlayerId);
+        void onConnectedAsClient(int assignedPlayerId, long mapSeed);
         void onPeerCountChanged(int playerCount);
         void onNetworkError(String msg);
     }
@@ -399,6 +399,7 @@ public final class NetworkManager implements VoiceManager.VoicePacketListener {
                 DataOutputStream dos = new DataOutputStream(bos);
                 dos.writeByte(PKT_JOIN_ACK);
                 dos.writeByte(slot);
+                dos.writeLong(world.map.mapSeed);
                 sendBytes(bos.toByteArray(), fromAddr, fromPort);
 
                 int count = 1;
@@ -407,8 +408,9 @@ public final class NetworkManager implements VoiceManager.VoicePacketListener {
             }
         } else if (op == PKT_JOIN_ACK && !isHost) {
             int assigned = dis.readByte();
+            long seed = dis.readLong();
             world.localPlayerId = assigned;
-            if (lobbyListener != null) lobbyListener.onConnectedAsClient(assigned);
+            if (lobbyListener != null) lobbyListener.onConnectedAsClient(assigned, seed);
         } else if (op == PKT_CLIENT_STATE && isHost) {
             int pid = dis.readByte();
             if (pid > 0 && pid < GameWorld.MAX_PLAYERS) {

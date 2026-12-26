@@ -283,7 +283,8 @@ public final class MainActivity extends Activity
 
         TextView info = new TextView(this);
         info.setText("\nIP Wi-Fi Local: " + ip + "\nCódigo da Sala: " + code + "\nPorta UDP: " + NetworkManager.GAME_PORT
-                + "\n\nOutros jogadores na mesma rede Wi-Fi podem entrar usando o IP ou o Código acima.");
+                + "\nComplexo Gerado: " + world.map.getProfileSummary()
+                + "\n\nOutros jogadores na mesma rede Wi-Fi entram no mesmo mapa procedural usando o IP ou Código acima.");
         info.setTextColor(Color.rgb(215, 225, 215));
         info.setTextSize(13f);
         card.addView(info);
@@ -510,6 +511,7 @@ public final class MainActivity extends Activity
 
             int netProfit = Math.max(0, world.totalExtractedValue);
             StringBuilder sb = new StringBuilder();
+            sb.append("\nComplexo: ").append(world.map.getProfileSummary()).append("\n");
             sb.append("\n━━━ 1. DINHEIRO ━━━\n");
             sb.append("Lucro Líquido Extraído: R$ ").append(netProfit).append("\n");
             sb.append("Prejuízo (Itens Rachados / Afundados): -R$ ").append(world.totalLostValue).append("\n");
@@ -539,7 +541,7 @@ public final class MainActivity extends Activity
             summary.setTextSize(12.8f);
             card.addView(summary);
 
-            card.addView(makeMenuBtn("NOVA INVASÃO", Color.rgb(42, 88, 48), v -> {
+            card.addView(makeMenuBtn("NOVA INVASÃO (NOVO MAPA)", Color.rgb(42, 88, 48), v -> {
                 closeModal();
                 world.resetMatch(world.isMultiplayer, world.isHost, world.localPlayerId);
             }));
@@ -553,12 +555,11 @@ public final class MainActivity extends Activity
     }
 
     @Override
-    public void onConnectedAsClient(int assignedPlayerId) {
+    public void onConnectedAsClient(int assignedPlayerId, long mapSeed) {
         runOnUiThread(() -> {
-            world.localPlayerId = assignedPlayerId;
-            world.matchActive = true;
+            world.resetMatchWithSeed(true, false, assignedPlayerId, mapSeed);
             closeModal();
-            Toast.makeText(this, "Conectado à sala Zepasa como Ladrão #" + (assignedPlayerId + 1) + "!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Conectado como Ladrão #" + (assignedPlayerId + 1) + " — " + world.map.getProfileSummary(), Toast.LENGTH_LONG).show();
         });
     }
 

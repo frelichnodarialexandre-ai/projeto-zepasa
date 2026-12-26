@@ -3,11 +3,38 @@ package com.zepasa.game;
 import android.content.res.AssetManager;
 
 /**
- * Loads ALL 37 real downloaded CC0 3D models (Quaternius & Scitizia):
+ * Loads ALL 43 real downloaded CC0 3D models (Quaternius & Scitizia):
  * - 5 Skeletally-Animated GPU Morph Characters (.zanim): Police SWAT, Teammate, Cobra, Velociraptor, T-Rex
- * - 32 Static Sculpted 3D Models (.zmesh): 9 Loot/Equipment + 23 Architectural & Industrial World Props!
+ * - 38 Static Sculpted 3D Models (.zmesh): 9 Loot/Equipment + 29 Horror/Industrial/Architectural Props!
  */
 public final class ModelLibrary {
+    // Prop kind constants for procedural FactoryMap prop spawning
+    public static final int PROP_VAN = 0;
+    public static final int PROP_CAR = 1;
+    public static final int PROP_STREET_LAMP = 2;
+    public static final int PROP_FENCE = 3;
+    public static final int PROP_DOOR = 4;
+    public static final int PROP_CCTV = 5;
+    public static final int PROP_CRATE = 6;
+    public static final int PROP_CRATE_LONG = 7;
+    public static final int PROP_TRASHCAN = 8;
+    public static final int PROP_GAS_CAN = 9;
+    public static final int PROP_HAZARD_SIGN = 10;
+    public static final int PROP_CEIL_LAMP = 11;
+    public static final int PROP_N2_TANK = 12;
+    public static final int PROP_PIPE = 13;
+    public static final int PROP_RAIL = 14;
+    public static final int PROP_LAB_SHELF = 15;
+    public static final int PROP_LAB_VESSEL = 16;
+    public static final int PROP_BARREL = 17;
+    public static final int PROP_STEEL_PILLAR = 18;
+    public static final int PROP_DEAD_TREE = 19;
+    public static final int PROP_DEAD_TREE2 = 20;
+    public static final int PROP_COBWEB = 21;
+    public static final int PROP_BONES = 22;
+    public static final int PROP_RUBBLE = 23;
+    public static final int PROP_WALL_VENT = 24;
+
     // 5 Real Skeletally-Animated GPU Morph Characters (.zanim)
     public AnimatedMesh animPolice;
     public AnimatedMesh animTeammate;
@@ -15,7 +42,7 @@ public final class ModelLibrary {
     public AnimatedMesh animCreature;     // Velociraptor (Walk, Run, Attack)
     public AnimatedMesh animCreatureBoss; // T-Rex (Walk, Run, Attack)
 
-    // 9 Real Downloaded 3D Loot & Equipment Models (.zmesh)
+    // 9 Loot & Equipment Models (.zmesh)
     public GpuMesh lootSucata;
     public GpuMesh lootIndustrial;
     public GpuMesh lootGoldWatch;
@@ -26,49 +53,30 @@ public final class ModelLibrary {
     public GpuMesh eqGeiger;
     public GpuMesh eqFilter;
 
-    // 23 Real Downloaded 3D Architectural, Vehicle & Industrial World Props (.zmesh)
+    // 29 World, Vehicle, Foliage & Horror Props (.zmesh)
     public GpuMesh vacuumPod;
     public GpuMesh terminalLarge;
-    public GpuMesh n2Tank;
-    public GpuMesh barrel;
     public GpuMesh bush;
     public GpuMesh tallGrass;
-    public GpuMesh van;
-    public GpuMesh car;
-    public GpuMesh indDoor;
-    public GpuMesh indFence;
-    public GpuMesh indPipe;
-    public GpuMesh streetLamp;
-    public GpuMesh ceilLamp;
-    public GpuMesh steelPillar;
-    public GpuMesh railLong;
-    public GpuMesh hazardSign;
-    public GpuMesh cctvMonitor;
-    public GpuMesh sciCrate;
-    public GpuMesh sciCrateLong;
-    public GpuMesh labShelf;
-    public GpuMesh labVessel;
-    public GpuMesh gasCan;
-    public GpuMesh trashcan;
+    public final GpuMesh[] propMeshes = new GpuMesh[25];
 
-    // Helper meshes (slabs, rubble, flashlight cone, soft contact shadow disk, sunbeam shaft, particles, sky)
+    // Helper meshes
     public GpuMesh slabMesh;
     public GpuMesh boulderMesh;
     public GpuMesh coneMesh;
     public GpuMesh shadowDiskMesh;
     public GpuMesh sunbeamMesh;
+    public GpuMesh eyeGlowMesh;
     public GpuMesh particleMesh;
     public GpuMesh skyDomeMesh;
 
     public void loadAll(AssetManager assets) {
-        // 5 Real Skeletally-Animated Characters!
         animPolice       = AnimatedMesh.load(assets, "models/police.zanim");
         animTeammate     = AnimatedMesh.load(assets, "models/teammate.zanim");
         animSnake        = AnimatedMesh.load(assets, "models/snake.zanim");
         animCreature     = AnimatedMesh.load(assets, "models/creature.zanim");
         animCreatureBoss = AnimatedMesh.load(assets, "models/creature_boss.zanim");
 
-        // 9 Loot & Equipment Models
         lootSucata     = GpuMesh.loadZMesh(assets, "models/loot_sucata.zmesh");
         lootIndustrial = GpuMesh.loadZMesh(assets, "models/loot_industrial.zmesh");
         lootGoldWatch  = GpuMesh.loadZMesh(assets, "models/loot_watch.zmesh");
@@ -79,30 +87,36 @@ public final class ModelLibrary {
         eqGeiger       = GpuMesh.loadZMesh(assets, "models/eq_geiger.zmesh");
         eqFilter       = GpuMesh.loadZMesh(assets, "models/eq_filter.zmesh");
 
-        // 23 Architectural & Industrial Props
         vacuumPod      = GpuMesh.loadZMesh(assets, "models/vacuum_pod.zmesh");
         terminalLarge  = GpuMesh.loadZMesh(assets, "models/terminal_large.zmesh");
-        n2Tank         = GpuMesh.loadZMesh(assets, "models/n2_tank.zmesh");
-        barrel         = GpuMesh.loadZMesh(assets, "models/barrel.zmesh");
         bush           = GpuMesh.loadZMesh(assets, "models/bush.zmesh");
         tallGrass      = GpuMesh.loadZMesh(assets, "models/tall_grass.zmesh");
-        van            = GpuMesh.loadZMesh(assets, "models/van.zmesh");
-        car            = GpuMesh.loadZMesh(assets, "models/car.zmesh");
-        indDoor        = GpuMesh.loadZMesh(assets, "models/ind_door.zmesh");
-        indFence       = GpuMesh.loadZMesh(assets, "models/ind_fence.zmesh");
-        indPipe        = GpuMesh.loadZMesh(assets, "models/ind_pipe.zmesh");
-        streetLamp     = GpuMesh.loadZMesh(assets, "models/street_lamp.zmesh");
-        ceilLamp       = GpuMesh.loadZMesh(assets, "models/ceil_lamp.zmesh");
-        steelPillar    = GpuMesh.loadZMesh(assets, "models/steel_pillar.zmesh");
-        railLong       = GpuMesh.loadZMesh(assets, "models/rail_long.zmesh");
-        hazardSign     = GpuMesh.loadZMesh(assets, "models/hazard_sign.zmesh");
-        cctvMonitor    = GpuMesh.loadZMesh(assets, "models/cctv_monitor.zmesh");
-        sciCrate       = GpuMesh.loadZMesh(assets, "models/sci_crate.zmesh");
-        sciCrateLong   = GpuMesh.loadZMesh(assets, "models/sci_crate_long.zmesh");
-        labShelf       = GpuMesh.loadZMesh(assets, "models/lab_shelf.zmesh");
-        labVessel      = GpuMesh.loadZMesh(assets, "models/lab_vessel.zmesh");
-        gasCan         = GpuMesh.loadZMesh(assets, "models/gas_can.zmesh");
-        trashcan       = GpuMesh.loadZMesh(assets, "models/trashcan.zmesh");
+
+        propMeshes[PROP_VAN]          = GpuMesh.loadZMesh(assets, "models/van.zmesh");
+        propMeshes[PROP_CAR]          = GpuMesh.loadZMesh(assets, "models/car.zmesh");
+        propMeshes[PROP_STREET_LAMP]  = GpuMesh.loadZMesh(assets, "models/street_lamp.zmesh");
+        propMeshes[PROP_FENCE]        = GpuMesh.loadZMesh(assets, "models/ind_fence.zmesh");
+        propMeshes[PROP_DOOR]         = GpuMesh.loadZMesh(assets, "models/ind_door.zmesh");
+        propMeshes[PROP_CCTV]         = GpuMesh.loadZMesh(assets, "models/cctv_monitor.zmesh");
+        propMeshes[PROP_CRATE]        = GpuMesh.loadZMesh(assets, "models/sci_crate.zmesh");
+        propMeshes[PROP_CRATE_LONG]   = GpuMesh.loadZMesh(assets, "models/sci_crate_long.zmesh");
+        propMeshes[PROP_TRASHCAN]     = GpuMesh.loadZMesh(assets, "models/trashcan.zmesh");
+        propMeshes[PROP_GAS_CAN]      = GpuMesh.loadZMesh(assets, "models/gas_can.zmesh");
+        propMeshes[PROP_HAZARD_SIGN]  = GpuMesh.loadZMesh(assets, "models/hazard_sign.zmesh");
+        propMeshes[PROP_CEIL_LAMP]    = GpuMesh.loadZMesh(assets, "models/ceil_lamp.zmesh");
+        propMeshes[PROP_N2_TANK]      = GpuMesh.loadZMesh(assets, "models/n2_tank.zmesh");
+        propMeshes[PROP_PIPE]         = GpuMesh.loadZMesh(assets, "models/ind_pipe.zmesh");
+        propMeshes[PROP_RAIL]         = GpuMesh.loadZMesh(assets, "models/rail_long.zmesh");
+        propMeshes[PROP_LAB_SHELF]    = GpuMesh.loadZMesh(assets, "models/lab_shelf.zmesh");
+        propMeshes[PROP_LAB_VESSEL]   = GpuMesh.loadZMesh(assets, "models/lab_vessel.zmesh");
+        propMeshes[PROP_BARREL]       = GpuMesh.loadZMesh(assets, "models/barrel.zmesh");
+        propMeshes[PROP_STEEL_PILLAR] = GpuMesh.loadZMesh(assets, "models/steel_pillar.zmesh");
+        propMeshes[PROP_DEAD_TREE]    = GpuMesh.loadZMesh(assets, "models/dead_tree.zmesh");
+        propMeshes[PROP_DEAD_TREE2]   = GpuMesh.loadZMesh(assets, "models/dead_tree2.zmesh");
+        propMeshes[PROP_COBWEB]       = GpuMesh.loadZMesh(assets, "models/cobweb.zmesh");
+        propMeshes[PROP_BONES]        = GpuMesh.loadZMesh(assets, "models/bones.zmesh");
+        propMeshes[PROP_RUBBLE]       = GpuMesh.loadZMesh(assets, "models/rubble_rock.zmesh");
+        propMeshes[PROP_WALL_VENT]    = GpuMesh.loadZMesh(assets, "models/wall_vent.zmesh");
 
         buildHelpers();
     }
@@ -119,10 +133,10 @@ public final class ModelLibrary {
         boulderMesh = mb.build(TextureManager.TEX_SUBSOIL);
 
         mb = new MeshBuilder();
-        mb.addConeNegZ(10.5f, 2.4f, 10);
+        mb.addConeNegZ(11.5f, 2.6f, 10);
         coneMesh = mb.build(0);
 
-        // Soft 12-gon ground contact shadow disk (Y = +0.03m to prevent Z-fighting!)
+        // Soft 12-gon contact shadow disk
         mb = new MeshBuilder();
         int segs = 12;
         for (int i = 0; i < segs; i++) {
@@ -134,19 +148,24 @@ public final class ModelLibrary {
         }
         shadowDiskMesh = mb.build(0);
 
-        // Diagonal volumetric daylight sunbeam shaft for broken Ground Floor windows!
+        // Eerie moonlight / window volumetric shaft
         mb = new MeshBuilder();
         mb.quad(-1.6f, 0.0f, -2.2f, 0, 0, 1.6f, 0.0f, -2.2f, 1, 0, 1.1f, 5.4f, 1.2f, 1, 1, -1.1f, 5.4f, 1.2f, 0, 1, 0, 1, 0, 1f);
         mb.quad(1.6f, 0.0f, -2.2f, 0, 0, -1.6f, 0.0f, -2.2f, 1, 0, -1.1f, 5.4f, 1.2f, 1, 1, 1.1f, 5.4f, 1.2f, 0, 1, 0, 1, 0, 1f);
         sunbeamMesh = mb.build(0);
 
+        // Piercing bioluminescent predator eyes piercing pitch darkness!
+        mb = new MeshBuilder();
+        mb.addBox(-0.22f, -0.06f, -0.06f, -0.10f, 0.06f, 0.06f, 1f, 1f);
+        mb.addBox(0.10f, -0.06f, -0.06f, 0.22f, 0.06f, 0.06f, 1f, 1f);
+        eyeGlowMesh = mb.build(0);
+
         mb = new MeshBuilder();
         mb.addBox(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, 1f, 1f);
         particleMesh = mb.build(0);
 
-        // Sky dome hemisphere
         mb = new MeshBuilder();
-        float r = 46f, yBase = -4f, yTop = 28f;
+        float r = 54f, yBase = -4f, yTop = 32f;
         for (int i = 0; i < segs; i++) {
             float a0 = (float) (i * 2.0 * Math.PI / segs);
             float a1 = (float) ((i + 1) * 2.0 * Math.PI / segs);
@@ -186,13 +205,11 @@ public final class ModelLibrary {
         if (animSnake != null) animSnake.release();
         if (animCreature != null) animCreature.release();
         if (animCreatureBoss != null) animCreatureBoss.release();
+        for (GpuMesh m : propMeshes) if (m != null) m.release();
         GpuMesh[] all = {
                 lootSucata, lootIndustrial, lootGoldWatch, lootComputer, lootVacuumCore, lootFossil,
-                eqFlashlight, eqGeiger, eqFilter,
-                vacuumPod, terminalLarge, n2Tank, barrel, bush, tallGrass, van, car,
-                indDoor, indFence, indPipe, streetLamp, ceilLamp, steelPillar, railLong,
-                hazardSign, cctvMonitor, sciCrate, sciCrateLong, labShelf, labVessel, gasCan, trashcan,
-                slabMesh, boulderMesh, coneMesh, shadowDiskMesh, sunbeamMesh, particleMesh, skyDomeMesh
+                eqFlashlight, eqGeiger, eqFilter, vacuumPod, terminalLarge, bush, tallGrass,
+                slabMesh, boulderMesh, coneMesh, shadowDiskMesh, sunbeamMesh, eyeGlowMesh, particleMesh, skyDomeMesh
         };
         for (GpuMesh m : all) if (m != null) m.release();
     }

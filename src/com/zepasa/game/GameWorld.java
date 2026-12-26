@@ -163,6 +163,19 @@ public final class GameWorld {
     public boolean vaultMapRevealed = false;
     public final boolean[] loreUnlocked = new boolean[LoreDatabase.ENTRIES.length];
 
+    // Dynamic Horror Director state (drives Bodycam post-FX, lightning, heartbeat, flicker, scares!)
+    public volatile float terrorLevel = 0.15f;        // 0..1 tension meter
+    public volatile int heartBpm = 72;                // 68..178 live BPM
+    public volatile float lightningFlash = 0f;        // 0..1 stormy night flash
+    public volatile float glitchFlash = 0f;           // 0..1 jumpscare / radiation glitch tear
+    public volatile float flashlightFlickerMul = 1f;  // drops/flickers near Radiation Dinosaurs!
+    private float nextLightningTimer = 9f;
+    private float heartbeatTimer = 0f;
+    private float ambientDroneTimer = 1.5f;
+    private float hauntedSoundTimer = 14f;
+    private float dinoStepTimer = 0f;
+    private float jumpscareCooldown = 0f;
+
     // Contextual interaction prompt computed each frame for HUD
     public volatile String contextPrompt = "";
     public volatile int contextKind = 0; // 0=none, 1=loot, 2=chamber, 3=computer, 4=extract, 5=dual_carry
@@ -219,6 +232,11 @@ public final class GameWorld {
     }
 
     public synchronized void resetMatch(boolean multiplayer, boolean host, int localId) {
+        long seed = System.nanoTime() ^ (System.currentTimeMillis() * 31L);
+        resetMatchWithSeed(multiplayer, host, localId, seed);
+    }
+
+    public synchronized void resetMatchWithSeed(boolean multiplayer, boolean host, int localId, long mapSeed) {
         this.isMultiplayer = multiplayer;
         this.isHost = host;
         this.localPlayerId = localId;
@@ -232,31 +250,21 @@ public final class GameWorld {
         this.totalExtractedValue = 0;
         this.totalLostValue = 0;
         this.totalLoreRecovered = 0;
+        this.terrorLevel = 0.18f;
+        this.heartBpm = 74;
+        this.lightningFlash = 0.85f; // Dramatic opening storm flash!
+        this.glitchFlash = 0f;
+        this.flashlightFlickerMul = 1.0f;
+        this.nextLightningTimer = 8.0f;
+        this.hauntedSoundTimer = 12.0f;
+        this.jumpscareCooldown = 0f;
         for (int i = 0; i < loreUnlocked.length; i++) loreUnlocked[i] = false;
         for (Particle p : particles) p.active = false;
 
-        // Reset map hazards
-        for (FactoryMap.FragileSlab slab : map.fragileSlabs) {
-            slab.stress = 0f;
-            slab.warningStage = 0;
-            slab.collapsed = false;
-            slab.currentWeightKg = 0f;
-            if (slab.floorCollider != null) slab.floorCollider.active = true;
-        }
-        for (FactoryMap.CollapseZone cz : map.collapseZones) {
-            cz.warningStage = 0;
-            cz.timer = 0f;
-            cz.collapsed = false;
-            if (cz.blockerCollider != null) cz.blockerCollider.active = false;
-        }
-        for (FactoryMap.VacuumChamber vc : map.vacuumChambers) vc.sealed = true;
-        for (FactoryMap.ComputerTerminal ct : map.terminals) {
-            ct.poweredOn = false;
-            ct.damagedByWater = false;
-            ct.loreCollected = false;
-        }
+        // PROCEDURALLY GENERATE A DIFFERENT FACTORY LAYOUT, FLOOR COUNT & RESOURCE LEVEL EVERY MATCH!
+        map.generate(mapSeed);
 
-        // Reset players (safely in the exterior front yard facing the Zepasa entrance!)
+        // Reset players (safely in the stormy night front yard facing the towering Zepasa entrance!)
         for (int i = 0; i < MAX_PLAYERS; i++) {
             PlayerState p = players[i];
             p.active = (i == localId) || (multiplayer && i == 0);
@@ -265,16 +273,16 @@ public final class GameWorld {
             p.y = FactoryMap.Y_GROUND + 0.05f;
             p.z = 21.8f; // Safe Zone yard near Extraction Van & Entrance
             p.vx = p.vy = p.vz = 0f;
-            p.yawDeg = 180f; // Looking straight at ZEPASA facade (-Z)
+            p.yawDeg = 180f;
             p.pitchDeg = 0f;
             p.crouching = false;
             p.sprinting = false;
             p.stealthWalk = false;
             p.hasFlashlight = (i == 0);
-            p.flashlightOn = false; // Off by default in sunlit yard so Police aren't instantly alerted!
+            p.flashlightOn = (i == 0); // ON at stormy midnight! Safe yard protects from Police!
             p.hasGeiger = false;
             p.geigerOn = false;
-            p.filterCount = 1;
+            p.filterCount = (map.resourceTier == 0) ? 0 : (map.resourceTier == 2 ? 2 : 1);
             p.filterDurability = 100f;
             p.heldItemId = -1;
             p.backpackIds.clear();
@@ -302,110 +310,150 @@ public final class GameWorld {
         }
         players[localId].name = settings.playerName;
 
-        spawnLootAndEquipment();
-        spawnEnemies();
-        showBanner("INVASÃO ZEPASA: Pegue equipamentos na Sala Oeste e saqueie os andares!", 5.0f);
+        spawnLootAndEquipment(new Random(mapSeed ^ 0x1337BEEFL));
+        spawnEnemies(new Random(mapSeed ^ 0xDEADBEEFL));
+        audio.play(AudioEngine.SFX_THUNDER, 0.85f, 0.95f);
+        showBanner("ZEPASA #" + Math.abs((int) (mapSeed % 9999)) + " — " + map.getProfileSummary(), 6.0f);
     }
 
-    private void spawnLootAndEquipment() {
+    private void spawnLootAndEquipment(Random r) {
         lootItems.clear();
         int id = 0;
         final float YG = FactoryMap.Y_GROUND;
         final float YU = FactoryMap.Y_UPPER;
+        final float YU2 = FactoryMap.Y_UPPER_2;
         final float YS = FactoryMap.Y_SUBSOIL;
         final float YF = FactoryMap.Y_FOSSIL_PIT;
+        final float YS2 = FactoryMap.Y_SUBSOIL_2;
 
-        // === LIMITED EQUIPMENT ON GROUND LOCKER TABLE (-21.5..-15.5, Z=13.4) ===
-        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_GEIGER, "Contador Geiger (Único!)", 0.8f, 0, -19.8f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_LANTERNA, "Lanterna Tática Potente", 0.6f, 0, -18.2f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_FILTRO, "Filtro de Máscara P3", 0.3f, 0, -16.8f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_FILTRO, "Filtro de Máscara P3", 0.3f, 0, -16.0f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
-
-        // === 1. TÉRREO: SUCATA, CABOS E FERRAMENTAS (Leve | Valor baixo) ===
-        lootItems.add(new LootItem(id++, LootItem.TYPE_SUCATA, "Rolo de Cabos de Cobre", 1.5f, 220, -2.5f, YG + 1.2f, 6.1f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_SUCATA, "Caixa de Ferramentas", 2.0f, 310, 8.0f, YG + 0.3f, 4.8f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_SUCATA, "Pilhas Industriais", 0.8f, 180, -8.0f, YG + 0.3f, -1.8f, FactoryMap.SECTOR_GROUND));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_SUCATA, "Sucata Eletrônica", 1.6f, 260, 12.0f, YG + 0.3f, -14.0f, FactoryMap.SECTOR_GROUND));
-
-        // === 2. ANDARES SUPERIORES: PEÇAS INDUSTRIAIS (Abundantes, pesadas!) ===
-        float[][] upperParts = {
-                {-16.5f, 10.8f, 7.5f, 1100}, {-15.0f, 10.8f, 8.2f, 1250},
-                {-4.5f, 10.8f, 6.5f, 950},   {-1.5f, 10.8f, 7.0f, 1050},
-                {-4.0f, -6.5f, 8.5f, 1350},  {4.0f, -6.5f, 8.5f, 1400},  // Right on top of fragile slabs!
-                {-13.0f, -19.5f, 7.2f, 1150},{13.0f, -19.5f, 7.8f, 1300}
-        };
-        for (int i = 0; i < upperParts.length; i++) {
-            float[] p = upperParts[i];
-            lootItems.add(new LootItem(id++, LootItem.TYPE_PECA_INDUSTRIAL,
-                    "Peça Industrial Pesada #" + (i + 1), p[2], (int) p[3], p[0], YU + 0.4f, p[1], FactoryMap.SECTOR_UPPER));
+        // === LIMITED EQUIPMENT ON GROUND LOCKER TABLE (scales with resourceTier!) ===
+        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_GEIGER, "Contador Geiger (Único!)", 0.8f, 0, -18.8f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
+        lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_LANTERNA, "Lanterna Tática Potente", 0.6f, 0, -17.4f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
+        int extraFilters = 1 + map.resourceTier; // 1 (Escassa), 2 (Normal), 3 (Abundante)
+        for (int f = 0; f < extraFilters; f++) {
+            lootItems.add(new LootItem(id++, LootItem.TYPE_EQ_FILTRO, "Filtro de Máscara P3", 0.3f, 0, -16.4f + f * 0.6f, YG + 1.05f, 13.4f, FactoryMap.SECTOR_GROUND));
         }
 
-        // === 3. RELÓGIOS DE OURO (Muito leve | Valor alto | Tique-taque & Alarme ao cair!) ===
-        LootItem w1 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Relógio de Ouro Zepasa 24k", 0.5f, 4200, -19.5f, YU + 1.1f, 13.5f, FactoryMap.SECTOR_UPPER);
-        w1.hasWatchAlarm = true;
-        lootItems.add(w1);
-        LootItem w2 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Cronômetro Real de Ouro", 0.5f, 4800, 15.2f, YU + 0.4f, 13.8f, FactoryMap.SECTOR_UPPER);
-        w2.hasWatchAlarm = true;
-        lootItems.add(w2);
-        LootItem w3 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Caixa de Relógios de Ouro", 0.6f, 5200, 20.5f, YS + 0.4f, 10.2f, FactoryMap.SECTOR_SUBSOIL);
-        w3.hasWatchAlarm = true;
-        lootItems.add(w3);
-        LootItem w4 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Relógio Protótipo Dourado", 0.4f, 4600, -2.0f, YS + 0.35f, 0.0f, FactoryMap.SECTOR_SUBSOIL); // Island in Água-Cimento!
-        w4.hasWatchAlarm = true;
-        lootItems.add(w4);
+        // === 1. TÉRREO: SUCATA (2 to 6 items) ===
+        int sucataN = 2 + map.resourceTier * 2;
+        for (int i = 0; i < sucataN; i++) {
+            float sx = -10f + r.nextFloat() * 20f;
+            float sz = -16f + r.nextFloat() * 22f;
+            lootItems.add(new LootItem(id++, LootItem.TYPE_SUCATA,
+                    (i % 2 == 0) ? "Bateria Industrial" : "Cabos e Ferramentas",
+                    1.2f + r.nextFloat() * 0.9f, 180 + r.nextInt(180), sx, YG + 0.3f, sz, FactoryMap.SECTOR_GROUND));
+        }
 
-        // === 4. COMPUTADORES PRESERVADOS (Médio/Pesado | Queimam com goteira!) ===
-        lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Unidade Mainframe Preservada", 7.5f, 5400, 16.5f, YU + 0.4f, -4.5f, FactoryMap.SECTOR_UPPER));
-        lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Terminal Zepasa Preservado", 7.2f, 5800, -13.5f, YS + 0.4f, -12.6f, FactoryMap.SECTOR_SUBSOIL)); // Directly under drip!
-        lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Servidor de Dados B2", 8.0f, 6200, -14.8f, YS + 0.4f, 9.8f, FactoryMap.SECTOR_SUBSOIL));
+        // === 2. ANDARES SUPERIORES (0, 1 ou 2 andares!) ===
+        for (int fl = 0; fl < map.upperFloorCount; fl++) {
+            float uy = (fl == 0) ? YU : YU2;
+            int partsN = 4 + map.resourceTier * 2;
+            for (int i = 0; i < partsN; i++) {
+                float px = -14f + r.nextFloat() * 28f;
+                float pz = (i % 2 == 0) ? (6f + r.nextFloat() * 7f) : (-22f + r.nextFloat() * 14f);
+                lootItems.add(new LootItem(id++, LootItem.TYPE_PECA_INDUSTRIAL,
+                        "Peça Industrial Pesada #" + (fl * 10 + i + 1),
+                        6.5f + r.nextFloat() * 2.5f, 950 + r.nextInt(550), px, uy + 0.4f, pz, FactoryMap.SECTOR_UPPER));
+            }
+            int watchesN = 1 + map.resourceTier;
+            for (int i = 0; i < watchesN; i++) {
+                LootItem w = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO,
+                        "Relógio de Ouro Zepasa 24k", 0.5f, 4000 + r.nextInt(1400),
+                        -16f + r.nextFloat() * 30f, uy + 0.45f, 10.5f + r.nextFloat() * 3.5f, FactoryMap.SECTOR_UPPER);
+                w.hasWatchAlarm = true;
+                lootItems.add(w);
+            }
+            lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR,
+                    "Mainframe Preservado (Sup. " + (fl + 1) + ")", 7.5f, 5200 + fl * 900,
+                    12.5f + r.nextFloat() * 4f, uy + 0.4f, -4.5f + r.nextFloat() * 5f, FactoryMap.SECTOR_UPPER));
+        }
 
-        // === 5. NÚCLEOS DE CÂMARAS A VÁCUO (Pesado, Dupla | IDs 40 & 41 selados!) ===
-        LootItem c1 = new LootItem(40, LootItem.TYPE_NUCLEO_VACUO, "Núcleo da Câmara a Vácuo #1", 11.0f, 11000, -19.5f, YS + 0.8f, 3.0f, FactoryMap.SECTOR_SUBSOIL);
-        c1.sealedInChamber = true;
-        c1.chamberId = 0;
-        lootItems.add(c1);
+        // === 3. SUBSOLO 1 & FOSSO DOS FÓSSEIS ===
+        LootItem ws1 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Caixa de Relógios de Ouro", 0.6f, 5400, 18.5f, YS + 0.4f, 10.2f, FactoryMap.SECTOR_SUBSOIL);
+        ws1.hasWatchAlarm = true;
+        lootItems.add(ws1);
+        LootItem ws2 = new LootItem(id++, LootItem.TYPE_RELOGIO_OURO, "Relógio Protótipo Dourado", 0.4f, 4800, -2.0f, YS + 0.35f, 0.0f, FactoryMap.SECTOR_SUBSOIL);
+        ws2.hasWatchAlarm = true;
+        lootItems.add(ws2);
 
-        LootItem c2 = new LootItem(41, LootItem.TYPE_NUCLEO_VACUO, "Núcleo da Câmara a Vácuo #2", 11.5f, 12500, -19.5f, YS + 0.8f, 8.5f, FactoryMap.SECTOR_SUBSOIL);
-        c2.sealedInChamber = true;
-        c2.chamberId = 1;
-        lootItems.add(c2);
+        lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Terminal Zepasa Preservado", 7.2f, 5800, -13.5f, YS + 0.4f, -12.6f, FactoryMap.SECTOR_SUBSOIL));
+        if (map.resourceTier >= 1) {
+            lootItems.add(new LootItem(id++, LootItem.TYPE_COMPUTADOR, "Servidor de Dados B2", 8.0f, 6400, -14.8f, YS + 0.4f, 9.8f, FactoryMap.SECTOR_SUBSOIL));
+        }
 
-        // === 6. FÓSSEIS RAROS (Pesado e Frágil, Dupla | Valor Lendário no Fosso do Subsolo!) ===
-        lootItems.add(new LootItem(50, LootItem.TYPE_FOSSIL_RARO, "Fóssil Raro: Crânio Irradiado", 13.0f, 22000, -10.5f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
-        lootItems.add(new LootItem(51, LootItem.TYPE_FOSSIL_RARO, "Fóssil Raro: Espinha Mutante", 13.5f, 25000, 8.5f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
+        // Sealed Vacuum Cores matching map.vacuumChambers!
+        for (FactoryMap.VacuumChamber vc : map.vacuumChambers) {
+            LootItem core = new LootItem(vc.lootItemId, LootItem.TYPE_NUCLEO_VACUO,
+                    "Núcleo da Câmara a Vácuo #" + (vc.id + 1), 11.2f, 11000 + vc.id * 1800,
+                    vc.x, vc.y + 0.8f, vc.z, FactoryMap.SECTOR_SUBSOIL);
+            core.sealedInChamber = true;
+            core.chamberId = vc.id;
+            lootItems.add(core);
+        }
 
-        // Extra Filter in Subsoil for tense survival
+        // Rare Fossils in Fossil Pit (and extra Legendary Fossil in Deep Abyssal Subsoil 2!)
+        lootItems.add(new LootItem(50, LootItem.TYPE_FOSSIL_RARO, "Fóssil Raro: Crânio Irradiado", 13.0f, 22000, -10.0f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
+        if (map.resourceTier >= 1) {
+            lootItems.add(new LootItem(51, LootItem.TYPE_FOSSIL_RARO, "Fóssil Raro: Espinha Mutante", 13.5f, 25000, 8.0f, YF + 1.05f, 19.2f, FactoryMap.SECTOR_SUBSOIL));
+        }
+        if (map.subsoilFloorCount >= 2) {
+            lootItems.add(new LootItem(52, LootItem.TYPE_FOSSIL_RARO, "FÓSSIL LENDÁRIO DO ABISMO", 14.0f, 34000, -6.0f, YS2 + 0.45f, -12.0f, FactoryMap.SECTOR_SUBSOIL));
+            lootItems.add(new LootItem(61, LootItem.TYPE_EQ_FILTRO, "Filtro P3 do Abismo", 0.3f, 0, 4.0f, YS2 + 0.4f, -6.0f, FactoryMap.SECTOR_SUBSOIL));
+        }
         lootItems.add(new LootItem(60, LootItem.TYPE_EQ_FILTRO, "Filtro de Máscara Reserva", 0.3f, 0, -14.0f, YS + 0.4f, -15.5f, FactoryMap.SECTOR_SUBSOIL));
     }
 
-    private void spawnEnemies() {
+    private void spawnEnemies(Random r) {
         enemies.clear();
         final float YG = FactoryMap.Y_GROUND;
         final float YU = FactoryMap.Y_UPPER;
+        final float YU2 = FactoryMap.Y_UPPER_2;
         final float YS = FactoryMap.Y_SUBSOIL;
+        final float YS2 = FactoryMap.Y_SUBSOIL_2;
 
-        // === POLÍCIA (2 patrulhas APENAS no interior do Térreo — NUNCA no pátio de spawn!) ===
+        // === POLÍCIA (1 a 3 patrulhas conforme tamanho da fábrica — SEMPRE no interior, NUNCA no pátio!) ===
+        int policeN = (map.sizeTier == 0) ? 1 : (map.sizeTier == 2 ? 3 : 2);
         enemies.add(new EnemyState(0, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
                 {10f, YG, 2f}, {10f, YG, -12f}, {-4f, YG, -12f}, {-4f, YG, 2f}
         }));
-        enemies.add(new EnemyState(1, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
-                {-12f, YG, -18f}, {12f, YG, -18f}, {12f, YG, -6f}, {-10f, YG, -6f}
-        }));
+        if (policeN >= 2) {
+            enemies.add(new EnemyState(1, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
+                    {-12f, YG, -18f}, {12f, YG, -18f}, {12f, YG, -6f}, {-10f, YG, -6f}
+            }));
+        }
+        if (policeN >= 3) {
+            enemies.add(new EnemyState(2, ENEMY_POLICE, FactoryMap.SECTOR_GROUND, new float[][]{
+                    {-16f, YG, 4f}, {-16f, YG, -14f}, {0f, YG, -16f}, {0f, YG, 2f}
+            }));
+        }
 
-        // === COBRAS (5 snakes — ANDARES SUPERIORES!) ===
-        enemies.add(new EnemyState(10, ENEMY_SNAKE, FactoryMap.SECTOR_UPPER, new float[][]{{-16f, YU, 7f}, {-10f, YU, 9f}}));
-        enemies.add(new EnemyState(11, ENEMY_SNAKE, FactoryMap.SECTOR_UPPER, new float[][]{{11f, YU, 8f}, {16f, YU, 11f}}));
-        enemies.add(new EnemyState(12, ENEMY_SNAKE, FactoryMap.SECTOR_UPPER, new float[][]{{-9f, YU, -15f}, {-3f, YU, -19f}})); // Near N2 (can be frozen!)
-        enemies.add(new EnemyState(13, ENEMY_SNAKE, FactoryMap.SECTOR_UPPER, new float[][]{{9f, YU, -15f}, {4f, YU, -18f}}));   // Near N2 (can be frozen!)
-        enemies.add(new EnemyState(14, ENEMY_SNAKE, FactoryMap.SECTOR_UPPER, new float[][]{{14f, YU, -3f}, {20f, YU, 2f}}));
+        // === COBRAS (3 a 8 cobras distribuídas pelos 1 ou 2 Andares Superiores!) ===
+        int eid = 10;
+        for (int fl = 0; fl < map.upperFloorCount; fl++) {
+            float uy = (fl == 0) ? YU : YU2;
+            int snakesHere = 3 + map.sizeTier;
+            for (int k = 0; k < snakesHere; k++) {
+                float sx = -14f + r.nextFloat() * 28f;
+                float sz = (k % 2 == 0) ? (7f + r.nextFloat() * 5f) : (-19f + r.nextFloat() * 8f);
+                enemies.add(new EnemyState(eid++, ENEMY_SNAKE, FactoryMap.SECTOR_UPPER, new float[][]{
+                        {sx, uy, sz}, {Math3D.clamp(sx + 5f, -18f, 18f), uy, Math3D.clamp(sz + 3f, -22f, 12f)}
+                }));
+            }
+        }
 
-        // === CRIATURAS DA RADIAÇÃO (2 deformed dinosaurs — APENAS SUBSOLO!) ===
+        // === CRIATURAS DA RADIAÇÃO (Velociraptor + T-Rex no Subsolo 1 e Abismo Subsolo 2!) ===
         enemies.add(new EnemyState(20, ENEMY_CREATURE, FactoryMap.SECTOR_SUBSOIL, new float[][]{
                 {-15f, YS, -10f}, {-15f, YS, 6f}, {-4f, YS, 11f}, {6f, YS, -11f}
         }));
         enemies.add(new EnemyState(21, ENEMY_CREATURE, FactoryMap.SECTOR_SUBSOIL, new float[][]{
-                {4f, YS, -16f}, {-12f, YS, -20f}, {-18f, YS, 10f}, {0f, FactoryMap.Y_FOSSIL_PIT, 18.5f}
+                {4f, YS, -16f}, {-12f, YS, -20f}, {-16f, YS, 9f}, {0f, FactoryMap.Y_FOSSIL_PIT, 18.5f}
         }));
+        if (map.subsoilFloorCount >= 2) {
+            // Extra Abyssal T-Rex guardian on Subsoil Floor 2!
+            enemies.add(new EnemyState(23, ENEMY_CREATURE, FactoryMap.SECTOR_SUBSOIL, new float[][]{
+                    {-10f, YS2, -4f}, {8f, YS2, -4f}, {8f, YS2, -16f}, {-10f, YS2, -16f}
+            }));
+        }
     }
 
     /** Emit an acoustic sound event that directly alerts Police (Térreo), Snakes (Superiores), or Creatures (Subsolo). */
@@ -510,8 +558,105 @@ public final class GameWorld {
             updateLocalCarriedItems();
         }
 
+        updateHorrorDirector(dt);
         updateParticles(dt);
         computeContextPrompt(lp);
+    }
+
+    /** Dynamic Horror Director: storm lightning, heartbeat BPM, flashlight flicker, dino stomps, jumpscares & haunted audio! */
+    private void updateHorrorDirector(float dt) {
+        PlayerState lp = localPlayer();
+        if (lightningFlash > 0f) lightningFlash = Math.max(0f, lightningFlash - dt * 2.8f);
+        if (glitchFlash > 0f) glitchFlash = Math.max(0f, glitchFlash - dt * 2.4f);
+        if (jumpscareCooldown > 0f) jumpscareCooldown = Math.max(0f, jumpscareCooldown - dt);
+
+        // 1. Stormy Midnight Lightning + Thunderclaps on Ground Floor!
+        nextLightningTimer -= dt;
+        if (nextLightningTimer <= 0f) {
+            nextLightningTimer = 14f + rng.nextFloat() * 18f;
+            if (lp.getSector() == FactoryMap.SECTOR_GROUND) {
+                lightningFlash = 1.0f;
+                audio.play(AudioEngine.SFX_THUNDER, 0.85f, 0.88f + rng.nextFloat() * 0.22f);
+            }
+        }
+
+        // 2. Eerie Abandoned Factory Sub-Bass Ambient Drone
+        ambientDroneTimer -= dt;
+        if (ambientDroneTimer <= 0f) {
+            ambientDroneTimer = 5.5f + rng.nextFloat() * 4.0f;
+            float vol = (lp.getSector() == FactoryMap.SECTOR_SUBSOIL) ? 0.42f : 0.24f;
+            audio.play(AudioEngine.SFX_AMBIENT_DRONE, vol, 0.90f + rng.nextFloat() * 0.16f);
+        }
+
+        // 3. Random Haunted Distant Metal Bangs & Creepy Subsoil EVP Whispers!
+        hauntedSoundTimer -= dt;
+        if (hauntedSoundTimer <= 0f) {
+            hauntedSoundTimer = 11f + rng.nextFloat() * 15f;
+            if (lp.getSector() == FactoryMap.SECTOR_SUBSOIL && rng.nextBoolean()) {
+                audio.play(AudioEngine.SFX_WHISPER_STATIC, 0.45f, 0.85f + rng.nextFloat() * 0.3f);
+            } else {
+                audio.play(AudioEngine.SFX_METAL_BANG, 0.42f, 0.82f + rng.nextFloat() * 0.3f);
+            }
+        }
+
+        // 4. Compute live Terror Level & Heartbeat BPM from nearest enemy + darkness!
+        float nearestThreat = 0f;
+        float nearestDino = 0f;
+        for (EnemyState e : enemies) {
+            if (e.homeSector != lp.getSector() || e.aiState == AI_FROZEN) continue;
+            float d = Math3D.dist(lp.x, lp.y, lp.z, e.x, e.y, e.z);
+            if (e.kind == ENEMY_CREATURE && d < 15.0f) {
+                float prox = 1.0f - (d / 15.0f);
+                nearestDino = Math.max(nearestDino, prox);
+                nearestThreat = Math.max(nearestThreat, prox * (e.aiState == AI_CHASE ? 1.15f : 0.85f));
+                // Jumpscare sting + glitch tear when Dinosaur lunges very close!
+                if (d < 4.8f && jumpscareCooldown <= 0f) {
+                    jumpscareCooldown = 7.5f;
+                    glitchFlash = 1.0f;
+                    screenShake = Math.max(screenShake, 0.65f);
+                    audio.play(AudioEngine.SFX_JUMPSCARE, 0.95f, 0.95f + rng.nextFloat() * 0.12f);
+                }
+            } else if (e.kind == ENEMY_POLICE && d < 12.0f && lp.z < 15.2f) {
+                float prox = 1.0f - (d / 12.0f);
+                nearestThreat = Math.max(nearestThreat, prox * (e.aiState == AI_CHASE ? 1.0f : 0.55f));
+            } else if (e.kind == ENEMY_SNAKE && d < 5.5f) {
+                nearestThreat = Math.max(nearestThreat, (1.0f - d / 5.5f) * 0.75f);
+            }
+        }
+
+        float baseDarkTerror = (lp.getSector() == FactoryMap.SECTOR_SUBSOIL) ? 0.24f
+                : (lp.getSector() == FactoryMap.SECTOR_UPPER ? 0.14f : 0.08f);
+        if (!lp.flashlightOn && lp.getSector() != FactoryMap.SECTOR_GROUND) baseDarkTerror += 0.18f;
+        float targetTerror = Math3D.clamp(Math.max(baseDarkTerror, nearestThreat), 0f, 1.0f);
+        terrorLevel = Math3D.lerp(terrorLevel, targetTerror, dt * 2.5f);
+        heartBpm = Math.round(Math3D.lerp(68f, 176f, terrorLevel));
+
+        // 5. Pounding Heartbeat Audio when Terror > 0.30!
+        if (terrorLevel > 0.30f && lp.status == STATUS_ALIVE) {
+            heartbeatTimer -= dt;
+            if (heartbeatTimer <= 0f) {
+                heartbeatTimer = 60.0f / Math.max(heartBpm, 70);
+                audio.play(AudioEngine.SFX_HEARTBEAT, (terrorLevel - 0.22f) * 0.95f, 0.95f + terrorLevel * 0.15f);
+            }
+        }
+
+        // 6. Dinosaur Electromagnetic Flashlight Flicker + Heavy Stomping Footsteps!
+        if (nearestDino > 0.28f) {
+            if (rng.nextFloat() < dt * (2.5f + nearestDino * 7.5f)) {
+                flashlightFlickerMul = (rng.nextFloat() < 0.45f) ? 0.12f : 0.45f;
+                if (lp.flashlightOn) audio.play(AudioEngine.SFX_FLASH_FLICKER, 0.45f, 1.0f);
+            } else {
+                flashlightFlickerMul = Math3D.lerp(flashlightFlickerMul, 1.0f, dt * 10.0f);
+            }
+            dinoStepTimer -= dt;
+            if (dinoStepTimer <= 0f) {
+                dinoStepTimer = Math3D.lerp(0.95f, 0.42f, nearestDino);
+                audio.play(AudioEngine.SFX_CREATURE_STEP, 0.35f + nearestDino * 0.60f, 0.85f + rng.nextFloat() * 0.2f);
+                screenShake = Math.max(screenShake, nearestDino * 0.28f);
+            }
+        } else {
+            flashlightFlickerMul = 1.0f;
+        }
     }
 
     private float getNearestCreatureProximity(PlayerState p) {
@@ -653,9 +798,9 @@ public final class GameWorld {
                     p.onGround = false;
                 }
             }
-            // Clamp to world safety bounds
-            if (p.y < FactoryMap.Y_FOSSIL_PIT - 2.0f) {
-                p.y = FactoryMap.Y_FOSSIL_PIT;
+            // Clamp to world safety bounds (supports Deep Abyssal Subsoil Floor 2 at Y=-14!)
+            if (p.y < FactoryMap.Y_SUBSOIL_2 - 2.0f) {
+                p.y = FactoryMap.Y_SUBSOIL_2;
                 p.vy = 0f;
                 p.onGround = true;
             }
@@ -1304,9 +1449,10 @@ public final class GameWorld {
             e.aiState = AI_PATROL;
         }
 
-        // Detect close players on Upper Floor
+        // Detect close players on the SAME Upper Floor level
         for (PlayerState p : players) {
             if (!p.active || p.status != STATUS_ALIVE || p.getSector() != FactoryMap.SECTOR_UPPER) continue;
+            if (Math.abs(p.y - e.y) > 3.0f) continue;
             float d = Math3D.distXZ(e.x, e.z, p.x, p.z);
             if (d < 4.5f) {
                 e.aiState = AI_CHASE;
@@ -1338,7 +1484,7 @@ public final class GameWorld {
             }
         }
         moveEnemyHoriz(e, speed, dt);
-        e.y = FactoryMap.Y_UPPER;
+        e.y = e.waypoints[0][1];
     }
 
     private void updateCreatureAI(EnemyState e, float dt, PlayerState lp) {
@@ -1402,8 +1548,10 @@ public final class GameWorld {
 
         float speed = (e.aiState == AI_CHASE) ? 5.6f : (e.aiState == AI_RETREAT ? 4.2f : 2.8f);
         moveEnemyHoriz(e, speed, dt);
-        // Smooth vertical adjustment between main Subsoil (-7.0) and Fossil Pit (-9.5)
-        float targetY = (e.z > 14.5f) ? FactoryMap.Y_FOSSIL_PIT : FactoryMap.Y_SUBSOIL;
+        // Smooth vertical adjustment across Subsoil 1 (-7.0), Fossil Pit (-9.5), and Abyssal Subsoil 2 (-14.0)
+        float targetY;
+        if (e.id == 23) targetY = FactoryMap.Y_SUBSOIL_2;
+        else targetY = (e.z > 14.5f) ? FactoryMap.Y_FOSSIL_PIT : FactoryMap.Y_SUBSOIL;
         e.y = Math3D.lerp(e.y, targetY, dt * 4f);
     }
 
@@ -1415,9 +1563,9 @@ public final class GameWorld {
         dx /= dist; dz /= dist;
         e.yawDeg = (float) Math.toDegrees(Math.atan2(dx, dz));
         float step = Math.min(dist, speed * dt);
-        float nx = Math3D.clamp(e.x + dx * step, -22.5f, 22.5f);
+        float lim = map.halfW - 1.5f;
+        float nx = Math3D.clamp(e.x + dx * step, -lim, lim);
         float nz = Math3D.clamp(e.z + dz * step, -24.5f, 22.5f);
-        // Keep creatures away from deep center of Água-Cimento and keep police out of stairwells
         if (!collidesWorld(nx, e.y + 0.5f, e.z, 0.45f, 1.3f)) e.x = nx;
         if (!collidesWorld(e.x, e.y + 0.5f, nz, 0.45f, 1.3f)) e.z = nz;
     }

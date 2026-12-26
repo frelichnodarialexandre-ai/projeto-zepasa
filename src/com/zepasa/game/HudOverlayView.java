@@ -147,12 +147,39 @@ public final class HudOverlayView extends View {
             drawBanner(c, world.statusBanner);
         }
 
-        // === 5. TOP-RIGHT FPS & PAUSE BUTTON ===
+        // === 5. TOP-RIGHT BODYCAM REC, HEARTBEAT BPM, FPS & PAUSE BUTTON ===
         drawButton(c, btnPause, "II", false, Color.argb(145, 28, 32, 30));
         pText.setColor(Color.argb(200, 185, 210, 185));
         pText.setTextAlign(Paint.Align.RIGHT);
         pText.setTextSize(10.5f * dp);
         c.drawText(renderer.displayedFps + " FPS", btnPause.left - 8f * dp, btnPause.centerY() + 4f * dp, pText);
+
+        // Bodycam live REC indicator + elapsed horror clock
+        int totalSec = (int) world.worldTime;
+        int mm = (14 + totalSec / 60) % 60;
+        int ss = totalSec % 60;
+        boolean blinkOn = ((int) (world.worldTime * 2.0f) % 2) == 0;
+        float recRight = btnPause.left - 8f * dp;
+        float recY = btnPause.bottom + 14f * dp;
+        pTextBold.setTextAlign(Paint.Align.RIGHT);
+        pTextBold.setTextSize(10.2f * dp);
+        pTextBold.setColor(Color.argb(220, 225, 232, 224));
+        String recLabel = String.format("REC 02:%02d:%02d // ZEPASA CAM", mm, ss);
+        c.drawText(recLabel, recRight, recY, pTextBold);
+        if (blinkOn) {
+            float dotX = recRight - pTextBold.measureText(recLabel) - 7f * dp;
+            pFill.setColor(Color.rgb(235, 38, 32));
+            c.drawCircle(dotX, recY - 3.5f * dp, 3.6f * dp, pFill);
+        }
+
+        // Pulsing Heartbeat BPM indicator (turns crimson during panic/pursuit!)
+        int bpm = Math.round(world.heartBpm);
+        float pulse = 1.0f + 0.14f * (float) Math.max(0.0, Math.sin(world.worldTime * (bpm / 60f) * Math.PI * 2.0));
+        pTextBold.setTextSize(10.8f * dp * pulse);
+        pTextBold.setColor(bpm >= 120 ? Color.rgb(245, 58, 48)
+                : (bpm >= 92 ? Color.rgb(240, 175, 65) : Color.rgb(155, 220, 165)));
+        c.drawText("♥ " + bpm + " BPM", recRight, recY + 15f * dp, pTextBold);
+        pTextBold.setTextAlign(Paint.Align.LEFT);
         pText.setTextAlign(Paint.Align.LEFT);
 
         // === 6. FLOATING VIRTUAL JOYSTICK ===
@@ -260,12 +287,12 @@ public final class HudOverlayView extends View {
     private void drawTopLeftHud(Canvas c, GameWorld.PlayerState lp) {
         float x = 12f * dp;
         float y = 10f * dp;
-        float panelW = 218f * dp;
-        float panelH = 112f * dp;
+        float panelW = 232f * dp;
+        float panelH = 128f * dp;
 
-        pFill.setColor(Color.argb(148, 14, 18, 16));
+        pFill.setColor(Color.argb(156, 12, 16, 15));
         c.drawRoundRect(x, y, x + panelW, y + panelH, 8f * dp, 8f * dp, pFill);
-        pStroke.setColor(Color.argb(120, 140, 148, 130));
+        pStroke.setColor(Color.argb(125, 140, 148, 130));
         pStroke.setStrokeWidth(1.2f * dp);
         c.drawRoundRect(x, y, x + panelW, y + panelH, 8f * dp, 8f * dp, pStroke);
 
@@ -277,33 +304,33 @@ public final class HudOverlayView extends View {
         c.drawText(FactoryMap.sectorName(sec), x + 8f * dp, y + 16f * dp, pTextBold);
 
         // Health bar
-        drawMiniBar(c, x + 8f * dp, y + 23f * dp, 96f * dp, 9f * dp, lp.health / 100f,
+        drawMiniBar(c, x + 8f * dp, y + 23f * dp, 102f * dp, 9f * dp, lp.health / 100f,
                 Color.rgb(195, 58, 52), "VIDA " + Math.round(lp.health));
         // Backpack weight bar (warns when heavy over fragile floors!)
         float weightFrac = Math3D.clamp(lp.totalWeightKg / 24f, 0f, 1f);
         int wCol = weightFrac > 0.65f ? Color.rgb(235, 115, 42) : Color.rgb(205, 178, 84);
-        drawMiniBar(c, x + 112f * dp, y + 23f * dp, 98f * dp, 9f * dp, weightFrac,
+        drawMiniBar(c, x + 118f * dp, y + 23f * dp, 104f * dp, 9f * dp, weightFrac,
                 wCol, String.format("PESO %.1fkg", lp.totalWeightKg));
 
         // Radiation bar
-        drawMiniBar(c, x + 8f * dp, y + 46f * dp, 96f * dp, 9f * dp, lp.radiation / 100f,
+        drawMiniBar(c, x + 8f * dp, y + 46f * dp, 102f * dp, 9f * dp, lp.radiation / 100f,
                 Color.rgb(152, 222, 54), "RAD " + Math.round(lp.radiation) + "%");
         // Mask Filter bar
-        drawMiniBar(c, x + 112f * dp, y + 46f * dp, 98f * dp, 9f * dp, lp.filterDurability / 100f,
+        drawMiniBar(c, x + 118f * dp, y + 46f * dp, 104f * dp, 9f * dp, lp.filterDurability / 100f,
                 Color.rgb(88, 178, 220), "FILTRO x" + lp.filterCount);
 
-        // Discrete Noise Level meter (5 bars reacting to footsteps + live mic!)
+        // Discrete Noise Level meter (6 bars reacting to footsteps + live mic!)
         pText.setTextSize(9.5f * dp);
         pText.setColor(Color.rgb(205, 210, 200));
         String micTag = world.voice.isMicActive() ? "BARULHO (MIC ON):" : "BARULHO (SEM MIC):";
         c.drawText(micTag, x + 8f * dp, y + 73f * dp, pText);
         int litBars = Math.round(lp.noiseLevel * 6f);
         for (int i = 0; i < 6; i++) {
-            float bx = x + 118f * dp + i * 14f * dp;
+            float bx = x + 122f * dp + i * 15f * dp;
             pFill.setColor(i < litBars
                     ? (i >= 4 ? Color.rgb(235, 65, 45) : Color.rgb(235, 195, 65))
                     : Color.argb(75, 120, 125, 120));
-            c.drawRect(bx, y + 64f * dp, bx + 10f * dp, y + 74f * dp, pFill);
+            c.drawRect(bx, y + 64f * dp, bx + 11f * dp, y + 74f * dp, pFill);
         }
 
         // Held item & backpack summary
@@ -316,15 +343,20 @@ public final class HudOverlayView extends View {
             itemText = "MÃO: Vazia  |  Mochila: " + lp.backpackIds.size() + " itens";
         }
         pText.setColor(Color.rgb(245, 232, 168));
-        pText.setTextSize(10f * dp);
-        c.drawText(itemText, x + 8f * dp, y + 92f * dp, pText);
+        pText.setTextSize(9.8f * dp);
+        c.drawText(itemText, x + 8f * dp, y + 91f * dp, pText);
 
         // Lore progress + vault radar hint
         int loreN = 0;
         for (boolean b : world.loreUnlocked) if (b) loreN++;
         pText.setColor(Color.rgb(148, 212, 165));
         c.drawText("ARQUIVOS: " + loreN + "/" + LoreDatabase.ENTRIES.length
-                + (world.vaultMapRevealed ? "  •  COFRES MARCADOS" : ""), x + 8f * dp, y + 106f * dp, pText);
+                + (world.vaultMapRevealed ? "  •  COFRES MARCADOS" : ""), x + 8f * dp, y + 105f * dp, pText);
+
+        // Randomized procedural map profile badge (size / floors / resources)
+        pText.setColor(Color.rgb(172, 198, 214));
+        pText.setTextSize(8.6f * dp);
+        c.drawText(world.map.getProfileSummary(), x + 8f * dp, y + 120f * dp, pText);
     }
 
     private void drawMiniBar(Canvas c, float x, float y, float w, float h, float frac, int col, String label) {
