@@ -9,12 +9,12 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * Upgraded OpenGL ES 3.0 Forward Renderer (v1.1.0):
- * - Crisp 512x512 mipmapped industrial textures + 4x anisotropic filtering
- * - Hemisphere lighting + Blinn-Phong specular sheen + Sky Dome gradient
- * - Distinct multi-part 3D models from ModelLibrary with animated limbs & glowing eyes
- * - First-person held flashlight & held item viewmodel with smooth walk bob
- * - Dynamic FBO Resolution Scaling (50%/75%/100%) + 30/60 FPS cap + sector occlusion
+ * OpenGL ES 3.0 Forward Renderer (v1.2.0) rendering 21 real downloaded CC0 3D models
+ * (Quaternius & Scitizia glTF/GLB -> binary .zmesh) alongside 512x512 HD industrial textures:
+ * - SWAT Police Officers, Punk Teammates, Angry Cobras, Velociraptor & T-Rex Dinosaurs
+ * - Distinct sculpted 3D models for every Loot & Equipment item + First-Person Torch/Item Viewmodel
+ * - Real 3D Getaway Van, Abandoned Sedans, Sci-Fi Containment Pods, Supercomputer Mainframes,
+ *   Cryogenic N2 Tanks, Half-Submerged Barrels, and 3D Overgrown Bushes!
  */
 public final class GameRenderer implements GLSurfaceView.Renderer {
     private final Context context;
@@ -32,7 +32,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private float appliedResScale = -1f;
     private int dummyVao = 0;
 
-    // Matrices & scratch arrays (zero per-frame allocations!)
+    // Matrices & lighting buffers
     private final float[] projM = new float[16];
     private final float[] viewM = new float[16];
     private final float[] vpM = new float[16];
@@ -42,10 +42,19 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] extraLightPos = new float[12];
     private final float[] extraLightCol = new float[12];
 
+    // Cached per-frame lighting values shared between worldProg and modelProg
+    private float curAmbR, curAmbG, curAmbB;
+    private float curSkyR, curSkyG, curSkyB;
+    private float curDirR, curDirG, curDirB;
+    private float curFogR, curFogG, curFogB, curFogEnd;
+    private float curCamX, curCamY, curCamZ;
+    private float curFlashX, curFlashY, curFlashZ, curFlashDX, curFlashDY, curFlashDZ;
+    private float curFlashR, curFlashG, curFlashB;
+    private int curLightCount;
+
     private long lastFrameNs = 0L;
     private float smoothedFps = 60f;
     public volatile int displayedFps = 60;
-
     private Runnable onFrameCallback;
 
     public GameRenderer(Context context, GameWorld world, GameSettings settings) {
@@ -70,7 +79,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         shader.init();
         textures.loadAll(context.getAssets());
         world.map.uploadGpuMeshes();
-        models.buildAll();
+        models.loadAll(context.getAssets());
 
         int[] vaos = new int[1];
         GLES30.glGenVertexArrays(1, vaos, 0);
@@ -132,15 +141,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void destroyFbo() {
-        if (fboId != 0) {
-            int[] a = {fboId}; GLES30.glDeleteFramebuffers(1, a, 0); fboId = 0;
-        }
-        if (fboColorTex != 0) {
-            int[] a = {fboColorTex}; GLES30.glDeleteTextures(1, a, 0); fboColorTex = 0;
-        }
-        if (fboDepthRb != 0) {
-            int[] a = {fboDepthRb}; GLES30.glDeleteRenderbuffers(1, a, 0); fboDepthRb = 0;
-        }
+        if (fboId != 0) { int[] a = {fboId}; GLES30.glDeleteFramebuffers(1, a, 0); fboId = 0; }
+        if (fboColorTex != 0) { int[] a = {fboColorTex}; GLES30.glDeleteTextures(1, a, 0); fboColorTex = 0; }
+        if (fboDepthRb != 0) { int[] a = {fboDepthRb}; GLES30.glDeleteRenderbuffers(1, a, 0); fboDepthRb = 0; }
     }
 
     @Override
@@ -194,35 +197,33 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private void renderScene() {
         GameWorld.PlayerState lp = world.localPlayer();
 
-        float camX, camY, camZ, yaw, pitch;
+        float yaw, pitch;
         int camSector;
         boolean spectator = (lp.status != GameWorld.STATUS_ALIVE && world.matchActive);
         if (spectator) {
             FactoryMap.SecurityCamera cam = world.map.cctvCameras.get(lp.spectatorCamIndex % world.map.cctvCameras.size());
-            camX = cam.x; camY = cam.y; camZ = cam.z;
+            curCamX = cam.x; curCamY = cam.y; curCamZ = cam.z;
             yaw = cam.yawDeg + (float) Math.sin(world.worldTime * 0.45f) * 16f;
             pitch = cam.pitchDeg;
             camSector = cam.sector;
         } else if (!world.matchActive) {
-            // Cinematic hero camera panning in front of the 3-story ZEPASA facade!
-            camX = (float) Math.sin(world.worldTime * 0.20f) * 10.0f;
-            camY = 3.8f;
-            camZ = 27.0f;
+            curCamX = (float) Math.sin(world.worldTime * 0.20f) * 10.0f;
+            curCamY = 3.8f;
+            curCamZ = 27.0f;
             yaw = 180f - (float) Math.sin(world.worldTime * 0.20f) * 20f;
-            pitch = 10f;
+            pitch = 8f;
             camSector = FactoryMap.SECTOR_GROUND;
         } else {
-            camX = lp.x;
-            camY = lp.y + lp.getEyeHeight();
-            camZ = lp.z;
-            // Subtle first-person walk bob
+            curCamX = lp.x;
+            curCamY = lp.y + lp.getEyeHeight();
+            curCamZ = lp.z;
             float spd = (float) Math.sqrt(lp.vx * lp.vx + lp.vz * lp.vz);
             if (lp.onGround && spd > 0.4f) {
-                camY += (float) Math.sin(world.worldTime * (lp.sprinting ? 13f : 9f)) * 0.045f;
+                curCamY += (float) Math.sin(world.worldTime * (lp.sprinting ? 13f : 9f)) * 0.045f;
             }
             if (world.screenShake > 0.01f) {
-                camX += (float) Math.sin(world.worldTime * 55f) * world.screenShake * 0.12f;
-                camY += (float) Math.cos(world.worldTime * 48f) * world.screenShake * 0.12f;
+                curCamX += (float) Math.sin(world.worldTime * 55f) * world.screenShake * 0.12f;
+                curCamY += (float) Math.cos(world.worldTime * 48f) * world.screenShake * 0.12f;
             }
             yaw = lp.yawDeg;
             pitch = lp.pitchDeg;
@@ -235,43 +236,73 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         float dirY = (float) Math.sin(pr);
         float dirZ = (float) (Math.cos(yr) * Math.cos(pr));
 
-        Matrix.setLookAtM(viewM, 0, camX, camY, camZ, camX + dirX, camY + dirY, camZ + dirZ, 0f, 1f, 0f);
+        Matrix.setLookAtM(viewM, 0, curCamX, curCamY, curCamZ, curCamX + dirX, curCamY + dirY, curCamZ + dirZ, 0f, 1f, 0f);
         Matrix.multiplyMM(vpM, 0, projM, 0, viewM, 0);
 
-        // Sector atmospheric lighting palette (Hemisphere Sky + Ground Ambient + Fog)
-        float fogR, fogG, fogB, ambR, ambG, ambB, skyR, skyG, skyB, dirR, dirG, dirB;
+        float flickerMul = (world.floorPowerFlicker > 0f && ((int) (world.worldTime * 22f) % 3 == 0)) ? 0.35f : 1.0f;
+
         if (camSector == FactoryMap.SECTOR_SUBSOIL) {
-            fogR = 0.03f; fogG = 0.045f; fogB = 0.038f;
-            ambR = 0.09f; ambG = 0.11f; ambB = 0.095f;
-            skyR = 0.14f; skyG = 0.18f; skyB = 0.15f;
-            dirR = 0.10f; dirG = 0.14f; dirB = 0.11f;
+            curFogR = 0.03f; curFogG = 0.045f; curFogB = 0.038f;
+            curAmbR = 0.10f * flickerMul; curAmbG = 0.12f * flickerMul; curAmbB = 0.105f * flickerMul;
+            curSkyR = 0.15f * flickerMul; curSkyG = 0.20f * flickerMul; curSkyB = 0.16f * flickerMul;
+            curDirR = 0.12f; curDirG = 0.16f; curDirB = 0.12f;
         } else if (camSector == FactoryMap.SECTOR_UPPER) {
-            fogR = 0.24f; fogG = 0.28f; fogB = 0.31f;
-            ambR = 0.24f; ambG = 0.24f; ambB = 0.26f;
-            skyR = 0.36f; skyG = 0.42f; skyB = 0.48f;
-            dirR = 0.38f; dirG = 0.36f; dirB = 0.34f;
+            curFogR = 0.24f; curFogG = 0.28f; curFogB = 0.31f;
+            curAmbR = 0.25f * flickerMul; curAmbG = 0.26f * flickerMul; curAmbB = 0.28f * flickerMul;
+            curSkyR = 0.38f * flickerMul; curSkyG = 0.44f * flickerMul; curSkyB = 0.50f * flickerMul;
+            curDirR = 0.40f; curDirG = 0.38f; curDirB = 0.36f;
         } else {
-            // Moody overcast industrial daylight (Reference Photo 2!)
-            fogR = 0.46f; fogG = 0.50f; fogB = 0.50f;
-            ambR = 0.38f; ambG = 0.40f; ambB = 0.36f;
-            skyR = 0.62f; skyG = 0.66f; skyB = 0.68f;
-            dirR = 0.72f; dirG = 0.68f; dirB = 0.60f;
+            curFogR = 0.46f; curFogG = 0.50f; curFogB = 0.50f;
+            curAmbR = 0.40f * flickerMul; curAmbG = 0.42f * flickerMul; curAmbB = 0.38f * flickerMul;
+            curSkyR = 0.64f * flickerMul; curSkyG = 0.68f * flickerMul; curSkyB = 0.70f * flickerMul;
+            curDirR = 0.74f; curDirG = 0.70f; curDirB = 0.62f;
+        }
+        curFogEnd = settings.getFogEndDistance(camSector) + 5.0f;
+
+        if (!spectator && world.matchActive && lp.hasFlashlight && lp.flashlightOn) {
+            curFlashX = curCamX; curFlashY = curCamY - 0.1f; curFlashZ = curCamZ;
+            curFlashDX = dirX; curFlashDY = dirY; curFlashDZ = dirZ;
+            curFlashR = 1.28f; curFlashG = 1.20f; curFlashB = 1.04f;
+        } else {
+            curFlashR = 0f; curFlashG = 0f; curFlashB = 0f;
         }
 
-        float flickerMul = 1.0f;
-        if (world.floorPowerFlicker > 0f) {
-            flickerMul = ((int) (world.worldTime * 22f) % 3 == 0) ? 0.35f : 1.0f;
+        int maxLights = settings.getMaxExtraLights();
+        curLightCount = 0;
+        for (FactoryMap.PointLight pl : world.map.staticLights) {
+            if (pl.sector != camSector || curLightCount >= maxLights) continue;
+            float f = pl.flickersOnPowerDraw ? flickerMul : 1.0f;
+            extraLightPos[curLightCount * 3] = pl.x;
+            extraLightPos[curLightCount * 3 + 1] = pl.y;
+            extraLightPos[curLightCount * 3 + 2] = pl.z;
+            extraLightCol[curLightCount * 3] = pl.r * f;
+            extraLightCol[curLightCount * 3 + 1] = pl.g * f;
+            extraLightCol[curLightCount * 3 + 2] = pl.b * f;
+            curLightCount++;
+        }
+        if (camSector == FactoryMap.SECTOR_SUBSOIL && curLightCount < maxLights) {
+            for (FactoryMap.DripZone dz : world.map.dripZones) {
+                if (dz.sparkFlash > 0.1f && curLightCount < maxLights) {
+                    extraLightPos[curLightCount * 3] = dz.x;
+                    extraLightPos[curLightCount * 3 + 1] = dz.floorY + 1.2f;
+                    extraLightPos[curLightCount * 3 + 2] = dz.z;
+                    extraLightCol[curLightCount * 3] = 1.6f * dz.sparkFlash;
+                    extraLightCol[curLightCount * 3 + 1] = 1.4f * dz.sparkFlash;
+                    extraLightCol[curLightCount * 3 + 2] = 0.6f * dz.sparkFlash;
+                    curLightCount++;
+                }
+            }
         }
 
-        GLES30.glClearColor(fogR, fogG, fogB, 1.0f);
+        GLES30.glClearColor(curFogR, curFogG, curFogB, 1.0f);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
 
-        // === 0. OVERCAST SKY DOME ON GROUND FLOOR ===
+        // === 0. SKY DOME ===
         if (camSector == FactoryMap.SECTOR_GROUND && models.skyDomeMesh != null) {
             GLES30.glDepthMask(false);
             GLES30.glDisable(GLES30.GL_CULL_FACE);
             GLES30.glUseProgram(shader.skyProg);
-            Math3D.buildModelMatrix(modelM, camX, camY - 2f, camZ, 0f, 1f, 1f, 1f);
+            Math3D.buildModelMatrix(modelM, curCamX, curCamY - 2f, curCamZ, 0f, 1f, 1f, 1f);
             Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
             GLES30.glUniformMatrix4fv(shader.skyMVP, 1, false, mvpM, 0);
             GLES30.glUniform3f(shader.skyHorizon, 0.54f, 0.58f, 0.58f);
@@ -281,71 +312,20 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             GLES30.glDepthMask(true);
         }
 
-        GLES30.glUseProgram(shader.worldProg);
-        GLES30.glUniform3f(shader.uAmbient, ambR * flickerMul, ambG * flickerMul, ambB * flickerMul);
-        GLES30.glUniform3f(shader.uSkyBounce, skyR * flickerMul, skyG * flickerMul, skyB * flickerMul);
-        GLES30.glUniform3f(shader.uDirLightDir, 0.38f, 0.82f, 0.44f);
-        GLES30.glUniform3f(shader.uDirLightColor, dirR, dirG, dirB);
-        GLES30.glUniform3f(shader.uFogColor, fogR, fogG, fogB);
-        GLES30.glUniform1f(shader.uFogStart, 4.0f);
-        GLES30.glUniform1f(shader.uFogEnd, settings.getFogEndDistance(camSector) + 4.0f);
-        GLES30.glUniform3f(shader.uCamPos, camX, camY, camZ);
-        GLES30.glUniform1f(shader.uTime, world.worldTime);
-        GLES30.glUniform1i(shader.uTex, 0);
-
-        if (!spectator && world.matchActive && lp.hasFlashlight && lp.flashlightOn) {
-            GLES30.glUniform3f(shader.uFlashPos, camX, camY - 0.1f, camZ);
-            GLES30.glUniform3f(shader.uFlashDir, dirX, dirY, dirZ);
-            GLES30.glUniform3f(shader.uFlashColor, 1.25f, 1.18f, 1.02f);
-        } else {
-            GLES30.glUniform3f(shader.uFlashColor, 0f, 0f, 0f);
-        }
-
-        int maxLights = settings.getMaxExtraLights();
-        int lightCount = 0;
-        for (FactoryMap.PointLight pl : world.map.staticLights) {
-            if (pl.sector != camSector || lightCount >= maxLights) continue;
-            float f = pl.flickersOnPowerDraw ? flickerMul : 1.0f;
-            extraLightPos[lightCount * 3] = pl.x;
-            extraLightPos[lightCount * 3 + 1] = pl.y;
-            extraLightPos[lightCount * 3 + 2] = pl.z;
-            extraLightCol[lightCount * 3] = pl.r * f;
-            extraLightCol[lightCount * 3 + 1] = pl.g * f;
-            extraLightCol[lightCount * 3 + 2] = pl.b * f;
-            lightCount++;
-        }
-        if (camSector == FactoryMap.SECTOR_SUBSOIL && lightCount < maxLights) {
-            for (FactoryMap.DripZone dz : world.map.dripZones) {
-                if (dz.sparkFlash > 0.1f && lightCount < maxLights) {
-                    extraLightPos[lightCount * 3] = dz.x;
-                    extraLightPos[lightCount * 3 + 1] = dz.floorY + 1.2f;
-                    extraLightPos[lightCount * 3 + 2] = dz.z;
-                    extraLightCol[lightCount * 3] = 1.6f * dz.sparkFlash;
-                    extraLightCol[lightCount * 3 + 1] = 1.4f * dz.sparkFlash;
-                    extraLightCol[lightCount * 3 + 2] = 0.6f * dz.sparkFlash;
-                    lightCount++;
-                }
-            }
-        }
-        GLES30.glUniform1i(shader.uExtraLightCount, lightCount);
-        GLES30.glUniform3fv(shader.uExtraLightPos, 4, extraLightPos, 0);
-        GLES30.glUniform3fv(shader.uExtraLightColor, 4, extraLightCol, 0);
-
-        // === 1. STATIC SECTOR BATCHES ===
+        // === 1. TEXTURED STATIC ARCHITECTURE + WATER + SLABS + RUBBLE ===
+        setupWorldShader();
         drawStaticSector(camSector);
-        if (camY > 2.2f && camY < 5.5f) {
+        if (curCamY > 2.2f && curCamY < 5.5f) {
             drawStaticSector(camSector == FactoryMap.SECTOR_GROUND ? FactoryMap.SECTOR_UPPER : FactoryMap.SECTOR_GROUND);
-        } else if (camY < -1.0f && camY > -5.5f) {
+        } else if (curCamY < -1.0f && curCamY > -5.5f) {
             drawStaticSector(camSector == FactoryMap.SECTOR_GROUND ? FactoryMap.SECTOR_SUBSOIL : FactoryMap.SECTOR_GROUND);
         }
 
-        // === 2. 100% OPAQUE SCROLLING ÁGUA-CIMENTO & CHEMICAL LAKES ===
         if (camSector == FactoryMap.SECTOR_SUBSOIL) {
             GLES30.glDisable(GLES30.GL_BLEND);
             GLES30.glUniformMatrix4fv(shader.uModel, 1, false, identityM, 0);
             GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, vpM, 0);
             GLES30.glUniform3f(shader.uTint, 1f, 1f, 1f);
-
             if (world.map.cementWaterMesh != null) {
                 GLES30.glUniform1f(shader.uSpecPower, 0.35f);
                 GLES30.glUniform1f(shader.uWaterWave, 1.0f);
@@ -360,47 +340,11 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
                 bindTex(TextureManager.TEX_CHEM_LAKE);
                 world.map.chemLakeMesh.draw();
             }
-            GLES30.glUniform1f(shader.uWaterWave, 0.0f);
+            GLES30.glUniform1f(shader.uWaterWave, 0f);
             GLES30.glUniform2f(shader.uUvOffset, 0f, 0f);
         }
 
-        // === 3. DYNAMIC 3D MODELS (Articulated Enemies, Distinct Loot, Fixtures) ===
-        drawDynamicObjects(camSector);
-
-        // === 4. ADDITIVE FX (Flashlight cones, Dinosaur glowing eyes, Drips, Mist, Sparks) ===
-        drawAdditiveFX(camSector);
-
-        // === 5. FIRST-PERSON VIEWMODEL (Held Flashlight & Held Loot/Geiger in hands!) ===
-        if (!spectator && world.matchActive && lp.status == GameWorld.STATUS_ALIVE) {
-            drawFirstPersonViewmodel(lp);
-        }
-    }
-
-    private void drawStaticSector(int sector) {
-        GLES30.glUniformMatrix4fv(shader.uModel, 1, false, identityM, 0);
-        GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, vpM, 0);
-        GLES30.glUniform2f(shader.uUvOffset, 0f, 0f);
-        GLES30.glUniform3f(shader.uTint, 1f, 1f, 1f);
-        GLES30.glUniform1f(shader.uWaterWave, 0f);
-
-        GpuMesh[] batch = world.map.sectorMeshes[sector];
-        for (int t = 0; t < TextureManager.TEX_COUNT; t++) {
-            if (batch[t] != null) {
-                // Wet subsoil concrete, frosted pipes, and rusted metal get subtle specular sheen!
-                float spec = (t == TextureManager.TEX_FROST || t == TextureManager.TEX_GOLD) ? 0.55f
-                        : ((t == TextureManager.TEX_SUBSOIL || t == TextureManager.TEX_RUST) ? 0.22f : 0.04f);
-                GLES30.glUniform1f(shader.uSpecPower, spec);
-                bindTex(t);
-                batch[t].draw();
-            }
-        }
-    }
-
-    private void drawDynamicObjects(int camSector) {
-        GLES30.glUniform2f(shader.uUvOffset, 0f, 0f);
-        GLES30.glUniform1f(shader.uWaterWave, 0f);
-
-        // Fragile Floor Slabs
+        // Fragile Slabs & Collapsed Boulders (textured)
         if (camSector == FactoryMap.SECTOR_UPPER || camSector == FactoryMap.SECTOR_GROUND) {
             GLES30.glUniform1f(shader.uSpecPower, 0.12f);
             bindTex(TextureManager.TEX_FRAGILE);
@@ -418,8 +362,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
                 models.slabMesh.draw();
             }
         }
-
-        // Subsoil Collapsed Rubble & Vacuum Chambers
         if (camSector == FactoryMap.SECTOR_SUBSOIL) {
             GLES30.glUniform1f(shader.uSpecPower, 0.18f);
             bindTex(TextureManager.TEX_SUBSOIL);
@@ -432,175 +374,231 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
                 GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
                 models.boulderMesh.draw();
             }
+        }
 
-            GLES30.glUniform1f(shader.uSpecPower, 0.65f);
-            bindTex(TextureManager.TEX_FROST);
-            for (FactoryMap.VacuumChamber vc : world.map.vacuumChambers) {
-                Math3D.buildModelMatrix(modelM, vc.x, vc.y, vc.z, 0f, 1f, vc.sealed ? 1f : 0.22f, 1f);
-                Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
-                GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-                GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-                GLES30.glUniform3f(shader.uTint, vc.sealed ? 0.78f : 0.42f, vc.sealed ? 1.18f : 0.45f, vc.sealed ? 1.32f : 0.50f);
-                models.vacuumChamberOuter.draw();
+        // === 2. ALL 21 REAL DOWNLOADED CC0 3D MODELS (Quaternius & Scitizia!) ===
+        setupModelShader();
+        drawReal3DModels(camSector);
+
+        // === 3. ADDITIVE FX (Police flashlight cones, Drips, Mist, Sparks, Beacons) ===
+        drawAdditiveFX(camSector);
+
+        // === 4. FIRST-PERSON VIEWMODEL (Real Quaternius 3D Flashlight & Loot in hand!) ===
+        if (!spectator && world.matchActive && lp.status == GameWorld.STATUS_ALIVE) {
+            drawFirstPersonViewmodel(lp);
+        }
+    }
+
+    private void setupWorldShader() {
+        GLES30.glUseProgram(shader.worldProg);
+        GLES30.glUniform3f(shader.uAmbient, curAmbR, curAmbG, curAmbB);
+        GLES30.glUniform3f(shader.uSkyBounce, curSkyR, curSkyG, curSkyB);
+        GLES30.glUniform3f(shader.uDirLightDir, 0.38f, 0.82f, 0.44f);
+        GLES30.glUniform3f(shader.uDirLightColor, curDirR, curDirG, curDirB);
+        GLES30.glUniform3f(shader.uFogColor, curFogR, curFogG, curFogB);
+        GLES30.glUniform1f(shader.uFogStart, 4.0f);
+        GLES30.glUniform1f(shader.uFogEnd, curFogEnd);
+        GLES30.glUniform3f(shader.uCamPos, curCamX, curCamY, curCamZ);
+        GLES30.glUniform1f(shader.uTime, world.worldTime);
+        GLES30.glUniform1i(shader.uTex, 0);
+        GLES30.glUniform3f(shader.uFlashPos, curFlashX, curFlashY, curFlashZ);
+        GLES30.glUniform3f(shader.uFlashDir, curFlashDX, curFlashDY, curFlashDZ);
+        GLES30.glUniform3f(shader.uFlashColor, curFlashR, curFlashG, curFlashB);
+        GLES30.glUniform1i(shader.uExtraLightCount, curLightCount);
+        GLES30.glUniform3fv(shader.uExtraLightPos, 4, extraLightPos, 0);
+        GLES30.glUniform3fv(shader.uExtraLightColor, 4, extraLightCol, 0);
+    }
+
+    private void setupModelShader() {
+        GLES30.glUseProgram(shader.modelProg);
+        GLES30.glUniform3f(shader.mAmbient, curAmbR, curAmbG, curAmbB);
+        GLES30.glUniform3f(shader.mSkyBounce, curSkyR, curSkyG, curSkyB);
+        GLES30.glUniform3f(shader.mDirLightDir, 0.38f, 0.82f, 0.44f);
+        GLES30.glUniform3f(shader.mDirLightColor, curDirR, curDirG, curDirB);
+        GLES30.glUniform3f(shader.mFogColor, curFogR, curFogG, curFogB);
+        GLES30.glUniform1f(shader.mFogStart, 4.0f);
+        GLES30.glUniform1f(shader.mFogEnd, curFogEnd);
+        GLES30.glUniform3f(shader.mCamPos, curCamX, curCamY, curCamZ);
+        GLES30.glUniform3f(shader.mFlashPos, curFlashX, curFlashY, curFlashZ);
+        GLES30.glUniform3f(shader.mFlashDir, curFlashDX, curFlashDY, curFlashDZ);
+        GLES30.glUniform3f(shader.mFlashColor, curFlashR, curFlashG, curFlashB);
+        GLES30.glUniform1i(shader.mExtraLightCount, curLightCount);
+        GLES30.glUniform3fv(shader.mExtraLightPos, 4, extraLightPos, 0);
+        GLES30.glUniform3fv(shader.mExtraLightColor, 4, extraLightCol, 0);
+    }
+
+    private void drawStaticSector(int sector) {
+        GLES30.glUniformMatrix4fv(shader.uModel, 1, false, identityM, 0);
+        GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, vpM, 0);
+        GLES30.glUniform2f(shader.uUvOffset, 0f, 0f);
+        GLES30.glUniform3f(shader.uTint, 1f, 1f, 1f);
+        GLES30.glUniform1f(shader.uWaterWave, 0f);
+
+        GpuMesh[] batch = world.map.sectorMeshes[sector];
+        for (int t = 0; t < TextureManager.TEX_COUNT; t++) {
+            if (batch[t] != null) {
+                float spec = (t == TextureManager.TEX_FROST || t == TextureManager.TEX_GOLD) ? 0.55f
+                        : ((t == TextureManager.TEX_SUBSOIL || t == TextureManager.TEX_RUST) ? 0.22f : 0.04f);
+                GLES30.glUniform1f(shader.uSpecPower, spec);
+                bindTex(t);
+                batch[t].draw();
             }
         }
+    }
 
-        // Preserved Supercomputer Terminals
-        GLES30.glUniform1f(shader.uSpecPower, 0.28f);
-        bindTex(TextureManager.TEX_COMPUTER);
-        for (FactoryMap.ComputerTerminal ct : world.map.terminals) {
-            if (ct.sector != camSector) continue;
-            Math3D.buildModelMatrix(modelM, ct.x, ct.y, ct.z, 0f, 1f, 1f, 1f);
-            Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-            if (ct.damagedByWater) GLES30.glUniform3f(shader.uTint, 0.52f, 0.44f, 0.42f);
-            else if (ct.poweredOn) GLES30.glUniform3f(shader.uTint, 0.88f, 1.38f, 0.92f);
-            else GLES30.glUniform3f(shader.uTint, 0.95f, 0.95f, 0.95f);
-            models.computerTerminal.draw();
+    private void drawZMesh(GpuMesh mesh, float x, float y, float z, float yawDeg, float sx, float sy, float sz,
+                           float r, float g, float b, float spec) {
+        if (mesh == null) return;
+        Math3D.buildModelMatrix(modelM, x, y, z, yawDeg, sx, sy, sz);
+        Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
+        GLES30.glUniformMatrix4fv(shader.mModel, 1, false, modelM, 0);
+        GLES30.glUniformMatrix4fv(shader.mMVP, 1, false, mvpM, 0);
+        GLES30.glUniform3f(shader.mTint, r, g, b);
+        GLES30.glUniform1f(shader.mSpecPower, spec);
+        mesh.draw();
+    }
+
+    private void drawReal3DModels(int camSector) {
+        // 1. Sector-specific real 3D Vehicles, Foliage, Tanks, Barrels & Pods
+        if (camSector == FactoryMap.SECTOR_GROUND) {
+            // Real 3D Scitizia Extraction Van & 2 Abandoned Sedans in the Yard!
+            drawZMesh(models.van, 0.0f, FactoryMap.Y_GROUND, 25.4f, 0f, 1f, 1f, 1f, 1f, 1f, 1f, 0.35f);
+            drawZMesh(models.car, -13.5f, FactoryMap.Y_GROUND, 21.0f, 18f, 1f, 1f, 1f, 0.95f, 0.82f, 0.72f, 0.25f);
+            drawZMesh(models.car, 13.0f, FactoryMap.Y_GROUND, 21.5f, -155f, 1f, 1f, 1f, 0.88f, 0.78f, 0.70f, 0.25f);
+
+            // Real 3D Quaternius Overgrown Bushes across tall grass patches (swaying when player runs!)
+            for (int i = 0; i < world.map.grassPatches.size(); i++) {
+                FactoryMap.GrassPatch gp = world.map.grassPatches.get(i);
+                float sway = gp.swayAmount * (float) Math.sin(world.worldTime * 18f + i) * 8f;
+                drawZMesh(models.bush, gp.cx, gp.y, gp.cz, i * 47f + sway, 1.1f, 1.0f, 1.1f, 1f, 1f, 1f, 0.05f);
+                drawZMesh(models.bush, gp.cx + 1.1f, gp.y, gp.cz - 0.9f, i * 95f - sway, 0.85f, 0.9f, 0.85f, 0.92f, 1.0f, 0.88f, 0.05f);
+            }
+        } else if (camSector == FactoryMap.SECTOR_UPPER) {
+            // Real 3D Cryogenic N2 Tanks in Nitrogen Division!
+            drawZMesh(models.n2Tank, -11.5f, FactoryMap.Y_UPPER, -21.5f, 0f, 1f, 1f, 1f, 0.88f, 1.0f, 1.15f, 0.50f);
+            drawZMesh(models.n2Tank, 11.5f, FactoryMap.Y_UPPER, -21.5f, 180f, 1f, 1f, 1f, 0.88f, 1.0f, 1.15f, 0.50f);
+            drawZMesh(models.barrel, -18.5f, FactoryMap.Y_UPPER, 8.5f, 20f, 1f, 1f, 1f, 1f, 1f, 1f, 0.25f);
+            drawZMesh(models.barrel, 19.5f, FactoryMap.Y_UPPER, -9.5f, 65f, 1f, 1f, 1f, 1f, 1f, 1f, 0.25f);
+        } else if (camSector == FactoryMap.SECTOR_SUBSOIL) {
+            // Real 3D Sci-Fi Containment Vacuum Pods in Subsoil Lab!
+            for (FactoryMap.VacuumChamber vc : world.map.vacuumChambers) {
+                drawZMesh(models.vacuumPod, vc.x, vc.y, vc.z, 90f,
+                        1f, vc.sealed ? 1f : 0.35f, 1f,
+                        vc.sealed ? 0.9f : 0.45f, vc.sealed ? 1.15f : 0.48f, vc.sealed ? 1.25f : 0.52f, 0.60f);
+            }
+            // Real 3D Half-Submerged Industrial Barrels in Água-Cimento & Chemical Lake (Reference Photo 1!)
+            drawZMesh(models.barrel, -6.5f, FactoryMap.Y_SUBSOIL - 0.52f, -1.8f, 35f, 1.15f, 1.15f, 1.15f, 0.95f, 0.85f, 0.78f, 0.35f);
+            drawZMesh(models.barrel, -1.5f, FactoryMap.Y_SUBSOIL - 0.45f, 3.2f, 110f, 1.10f, 1.10f, 1.10f, 0.90f, 0.82f, 0.75f, 0.35f);
+            drawZMesh(models.barrel, 16.5f, FactoryMap.Y_SUBSOIL - 0.48f, -4.0f, 210f, 1.15f, 1.15f, 1.15f, 0.82f, 0.95f, 0.72f, 0.35f);
+            drawZMesh(models.barrel, 9.2f, FactoryMap.Y_SUBSOIL - 0.48f, 5.2f, 75f, 1.10f, 1.10f, 1.10f, 0.82f, 0.95f, 0.72f, 0.35f);
         }
 
-        // Distinct 3D Models for EVERY Loot & Equipment Item!
+        // 2. Real 3D Preserved Supercomputer Mainframe Terminals
+        for (FactoryMap.ComputerTerminal ct : world.map.terminals) {
+            if (ct.sector != camSector) continue;
+            float r = ct.damagedByWater ? 0.55f : (ct.poweredOn ? 0.88f : 1.0f);
+            float g = ct.damagedByWater ? 0.46f : (ct.poweredOn ? 1.32f : 1.0f);
+            float b = ct.damagedByWater ? 0.44f : (ct.poweredOn ? 0.95f : 1.0f);
+            drawZMesh(models.terminalLarge, ct.x, ct.y, ct.z, 0f, 1f, 1f, 1f, r, g, b, 0.35f);
+        }
+
+        // 3. Real 3D Models for EVERY Loot & Equipment Item!
         for (LootItem it : world.lootItems) {
             if (it.extracted || it.sunk || it.sector != camSector) continue;
             if (it.pickedUp && it.carrierId == world.localPlayerId && world.localPlayer().status == GameWorld.STATUS_ALIVE) continue;
             GpuMesh mesh = models.getLootMesh(it.type);
-            bindTex(it.getTextureId());
-            float spec = (it.type == LootItem.TYPE_RELOGIO_OURO || it.type == LootItem.TYPE_NUCLEO_VACUO) ? 0.85f : 0.25f;
-            GLES30.glUniform1f(shader.uSpecPower, spec);
-            float bob = it.pickedUp ? 0f : (float) Math.sin(world.worldTime * 2.2f + it.id) * 0.03f;
-            float rot = it.pickedUp ? 0f : (world.worldTime * 28f + it.id * 45f);
-            Math3D.buildModelMatrix(modelM, it.x, it.y + bob, it.z, rot, 1.15f, 1.15f, 1.15f);
-            Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-            if (it.type == LootItem.TYPE_RELOGIO_OURO) {
-                float pulse = it.alarmTimer > 0f ? (1.45f + 0.5f * (float) Math.sin(world.worldTime * 22f)) : 1.15f;
-                GLES30.glUniform3f(shader.uTint, pulse, 0.98f, 0.42f);
-            } else if (it.type == LootItem.TYPE_NUCLEO_VACUO) {
-                GLES30.glUniform3f(shader.uTint, 0.65f, 1.28f, 1.45f);
-            } else {
-                GLES30.glUniform3f(shader.uTint, 1.05f, 1.05f, 1.05f);
+            float bob = it.pickedUp ? 0f : (float) Math.sin(world.worldTime * 2.4f + it.id) * 0.035f;
+            float rot = it.pickedUp ? 0f : (world.worldTime * 30f + it.id * 45f);
+            float spec = (it.type == LootItem.TYPE_RELOGIO_OURO || it.type == LootItem.TYPE_NUCLEO_VACUO) ? 0.80f : 0.30f;
+            float tr = 1f, tg = 1f, tb = 1f;
+            if (it.type == LootItem.TYPE_RELOGIO_OURO && it.alarmTimer > 0f) {
+                tr = 1.45f + 0.45f * (float) Math.sin(world.worldTime * 24f);
             }
-            mesh.draw();
+            drawZMesh(mesh, it.x, it.y + bob, it.z, rot, 1.15f, 1.15f, 1.15f, tr, tg, tb, spec);
         }
 
-        // Articulated 3D Enemies with walking leg animation!
+        // 4. Real 3D Quaternius Enemies (SWAT Police, Angry Cobras, Velociraptor & T-Rex!)
         for (GameWorld.EnemyState e : world.enemies) {
             if (e.homeSector != camSector) continue;
-            float swing = (e.aiState == GameWorld.AI_FROZEN) ? 0f : (float) Math.sin(e.animPhase * 1.4f) * 28f;
-            float bob = (e.aiState == GameWorld.AI_FROZEN) ? 0f : Math.abs((float) Math.sin(e.animPhase * 1.4f)) * 0.06f;
+            float walkBob = (e.aiState == GameWorld.AI_FROZEN) ? 0f : Math.abs((float) Math.sin(e.animPhase * 1.6f)) * 0.09f;
+            float swayYaw = (e.aiState == GameWorld.AI_FROZEN) ? 0f : (float) Math.sin(e.animPhase * 1.6f) * 6.5f;
 
             if (e.kind == GameWorld.ENEMY_POLICE) {
-                GLES30.glUniform1f(shader.uSpecPower, 0.30f);
-                bindTex(TextureManager.TEX_POLICE);
-                GLES30.glUniform3f(shader.uTint, e.aiState == GameWorld.AI_CHASE ? 1.22f : 1.0f, 1.0f, 1.05f);
-                drawModel(models.policeBody, e.x, e.y + bob, e.z, e.yawDeg, 0f, 1f);
-                drawLimb(models.policeLeg, e.x, e.y + 0.80f + bob, e.z, e.yawDeg, -0.15f, swing);
-                drawLimb(models.policeLeg, e.x, e.y + 0.80f + bob, e.z, e.yawDeg, 0.15f, -swing);
+                float r = (e.aiState == GameWorld.AI_CHASE) ? 1.22f : 1.0f;
+                drawZMesh(models.police, e.x, e.y + walkBob, e.z, e.yawDeg + swayYaw, 1f, 1f, 1f, r, 1f, 1.05f, 0.32f);
             } else if (e.kind == GameWorld.ENEMY_SNAKE) {
-                GLES30.glUniform1f(shader.uSpecPower, 0.42f);
-                bindTex(TextureManager.TEX_CREATURE);
-                if (e.aiState == GameWorld.AI_FROZEN) GLES30.glUniform3f(shader.uTint, 0.62f, 0.94f, 1.38f);
-                else GLES30.glUniform3f(shader.uTint, 0.98f, 0.88f, 0.48f);
-                float slither = (e.aiState == GameWorld.AI_FROZEN) ? 0f : (float) Math.sin(e.animPhase * 2.2f) * 14f;
-                drawModel(models.snakeMesh, e.x, e.y, e.z, e.yawDeg + slither, 0f, 1.15f);
+                if (e.aiState == GameWorld.AI_FROZEN) {
+                    drawZMesh(models.snake, e.x, e.y, e.z, e.yawDeg, 1.1f, 1.1f, 1.1f, 0.58f, 0.92f, 1.42f, 0.65f);
+                } else {
+                    drawZMesh(models.snake, e.x, e.y, e.z, e.yawDeg + swayYaw * 2.2f, 1.1f, 1.1f, 1.1f, 1.05f, 1.0f, 0.85f, 0.40f);
+                }
             } else {
-                GLES30.glUniform1f(shader.uSpecPower, 0.45f);
-                bindTex(TextureManager.TEX_CREATURE);
-                GLES30.glUniform3f(shader.uTint, 0.92f, 1.28f, 0.82f);
-                drawModel(models.creatureBody, e.x, e.y + bob, e.z, e.yawDeg, 0f, 1f);
-                drawLimb(models.creatureLeg, e.x, e.y + 1.08f + bob, e.z, e.yawDeg, -0.34f, swing * 1.15f);
-                drawLimb(models.creatureLeg, e.x, e.y + 1.08f + bob, e.z, e.yawDeg, 0.34f, -swing * 1.15f);
+                // Enemy #20 = Irradiated Velociraptor, Enemy #21 = Giant Irradiated T-Rex Boss!
+                GpuMesh dino = (e.id % 2 == 0) ? models.creature : models.creatureBoss;
+                drawZMesh(dino, e.x, e.y + walkBob * 1.4f, e.z, e.yawDeg + swayYaw, 1f, 1f, 1f, 0.95f, 1.22f, 0.85f, 0.45f);
             }
         }
 
-        // Articulated Remote Multiplayer Teammates
-        GLES30.glUniform1f(shader.uSpecPower, 0.22f);
+        // 5. Real 3D Quaternius Multiplayer Teammates (Punk.glb!)
         for (GameWorld.PlayerState p : world.players) {
             if (!p.active || p.id == world.localPlayerId || p.status != GameWorld.STATUS_ALIVE) continue;
             if (p.getSector() != camSector) continue;
-            bindTex(TextureManager.TEX_RUST);
-            GLES30.glUniform3f(shader.uTint, 0.88f, 0.98f, 1.08f);
-            drawModel(models.teammateBody, p.x, p.y, p.z, p.yawDeg, 0f, p.crouching ? 0.72f : 1f);
-            bindTex(TextureManager.TEX_SUBSOIL);
-            drawLimb(models.teammateLeg, p.x, p.y + 0.82f, p.z, p.yawDeg, -0.14f, 0f);
-            drawLimb(models.teammateLeg, p.x, p.y + 0.82f, p.z, p.yawDeg, 0.14f, 0f);
+            drawZMesh(models.teammate, p.x, p.y, p.z, p.yawDeg, 1f, p.crouching ? 0.68f : 1f, 1f, 1f, 1f, 1f, 0.25f);
         }
     }
 
-    private void drawModel(GpuMesh mesh, float x, float y, float z, float yawDeg, float pitchDeg, float scale) {
-        Math3D.buildModelMatrixPitchYaw(modelM, x, y, z, yawDeg, pitchDeg, scale, scale, scale);
-        Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
-        GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-        GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-        mesh.draw();
-    }
-
-    private void drawLimb(GpuMesh limb, float x, float hipY, float z, float yawDeg, float sideOffset, float swingDeg) {
-        Matrix.setIdentityM(modelM, 0);
-        Matrix.translateM(modelM, 0, x, hipY, z);
-        Matrix.rotateM(modelM, 0, yawDeg, 0f, 1f, 0f);
-        Matrix.translateM(modelM, 0, sideOffset, 0f, 0f);
-        Matrix.rotateM(modelM, 0, swingDeg, 1f, 0f, 0f);
-        Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
-        GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-        GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-        limb.draw();
-    }
-
-    /** First-person held tactical flashlight (right hand) & held loot/Geiger (left hand) with walk sway! */
+    /** First-Person Viewmodel using real Quaternius 3D Flashlight & Held Loot/Geiger models! */
     private void drawFirstPersonViewmodel(GameWorld.PlayerState lp) {
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);
-        GLES30.glUseProgram(shader.worldProg);
-        GLES30.glUniform1f(shader.uFogStart, 50f);
-        GLES30.glUniform1f(shader.uFogEnd, 100f);
-        GLES30.glUniform1f(shader.uSpecPower, 0.45f);
-        GLES30.glUniform3f(shader.uAmbient, 0.42f, 0.44f, 0.42f);
-        GLES30.glUniform3f(shader.uSkyBounce, 0.65f, 0.68f, 0.65f);
+        setupModelShader();
+        GLES30.glUniform1f(shader.mFogStart, 50f);
+        GLES30.glUniform1f(shader.mFogEnd, 100f);
+        GLES30.glUniform3f(shader.mAmbient, 0.52f, 0.54f, 0.52f);
+        GLES30.glUniform3f(shader.mSkyBounce, 0.72f, 0.74f, 0.72f);
 
         float spd = (float) Math.sqrt(lp.vx * lp.vx + lp.vz * lp.vz);
-        float swayX = (lp.onGround && spd > 0.3f) ? (float) Math.cos(world.worldTime * 8.0f) * 0.018f : 0f;
-        float swayY = (lp.onGround && spd > 0.3f) ? (float) Math.sin(world.worldTime * 16.0f) * 0.014f : 0f;
+        float swayX = (lp.onGround && spd > 0.3f) ? (float) Math.cos(world.worldTime * 8.0f) * 0.016f : 0f;
+        float swayY = (lp.onGround && spd > 0.3f) ? (float) Math.sin(world.worldTime * 16.0f) * 0.012f : 0f;
 
-        // Right hand: Tactical Flashlight
-        if (lp.hasFlashlight) {
+        if (lp.hasFlashlight && models.eqFlashlight != null) {
             Matrix.setIdentityM(modelM, 0);
-            Matrix.translateM(modelM, 0, 0.30f + swayX, -0.26f + swayY, -0.48f);
-            Matrix.rotateM(modelM, 0, -90f, 0f, 1f, 0f);
-            Matrix.rotateM(modelM, 0, -6f, 0f, 0f, 1f);
-            Matrix.scaleM(modelM, 0, 0.85f, 0.85f, 0.85f);
+            Matrix.translateM(modelM, 0, 0.27f + swayX, -0.25f + swayY, -0.46f);
+            Matrix.rotateM(modelM, 0, -76f, 1f, 0f, 0f); // Tilt vertical Torch.glb forward!
+            Matrix.rotateM(modelM, 0, -8f, 0f, 0f, 1f);
+            Matrix.scaleM(modelM, 0, 0.78f, 0.78f, 0.78f);
             Matrix.multiplyMM(mvpM, 0, projM, 0, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-            GLES30.glUniform3f(shader.uTint, lp.flashlightOn ? 1.15f : 0.65f, lp.flashlightOn ? 1.15f : 0.65f, lp.flashlightOn ? 1.05f : 0.68f);
-            bindTex(TextureManager.TEX_RUST);
+            GLES30.glUniformMatrix4fv(shader.mModel, 1, false, modelM, 0);
+            GLES30.glUniformMatrix4fv(shader.mMVP, 1, false, mvpM, 0);
+            GLES30.glUniform3f(shader.mTint, lp.flashlightOn ? 1.25f : 0.75f, lp.flashlightOn ? 1.25f : 0.75f, lp.flashlightOn ? 1.15f : 0.78f);
+            GLES30.glUniform1f(shader.mSpecPower, 0.55f);
             models.eqFlashlight.draw();
         }
 
-        // Left hand: Held Loot Item OR active Geiger Counter!
         LootItem held = lp.heldItemId >= 0 ? world.findLoot(lp.heldItemId) : null;
         if (held != null) {
+            GpuMesh hm = models.getLootMesh(held.type);
+            if (hm != null) {
+                Matrix.setIdentityM(modelM, 0);
+                Matrix.translateM(modelM, 0, -0.30f - swayX, -0.34f + swayY, -0.58f);
+                Matrix.rotateM(modelM, 0, 26f, 0f, 1f, 0f);
+                Matrix.scaleM(modelM, 0, 0.42f, 0.42f, 0.42f);
+                Matrix.multiplyMM(mvpM, 0, projM, 0, modelM, 0);
+                GLES30.glUniformMatrix4fv(shader.mModel, 1, false, modelM, 0);
+                GLES30.glUniformMatrix4fv(shader.mMVP, 1, false, mvpM, 0);
+                GLES30.glUniform3f(shader.mTint, 1.1f, 1.1f, 1.1f);
+                GLES30.glUniform1f(shader.mSpecPower, 0.45f);
+                hm.draw();
+            }
+        } else if (lp.hasGeiger && lp.geigerOn && models.eqGeiger != null) {
             Matrix.setIdentityM(modelM, 0);
-            Matrix.translateM(modelM, 0, -0.32f - swayX, -0.30f + swayY, -0.58f);
-            Matrix.rotateM(modelM, 0, 22f, 0f, 1f, 0f);
-            Matrix.scaleM(modelM, 0, 0.45f, 0.45f, 0.45f);
+            Matrix.translateM(modelM, 0, -0.28f - swayX, -0.30f + swayY, -0.50f);
+            Matrix.rotateM(modelM, 0, 24f, 0f, 1f, 0f);
+            Matrix.scaleM(modelM, 0, 0.65f, 0.65f, 0.65f);
             Matrix.multiplyMM(mvpM, 0, projM, 0, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-            GLES30.glUniform3f(shader.uTint, 1.05f, 1.05f, 1.05f);
-            bindTex(held.getTextureId());
-            models.getLootMesh(held.type).draw();
-        } else if (lp.hasGeiger && lp.geigerOn) {
-            Matrix.setIdentityM(modelM, 0);
-            Matrix.translateM(modelM, 0, -0.30f - swayX, -0.28f + swayY, -0.50f);
-            Matrix.rotateM(modelM, 0, 18f, 0f, 1f, 0f);
-            Matrix.scaleM(modelM, 0, 0.72f, 0.72f, 0.72f);
-            Matrix.multiplyMM(mvpM, 0, projM, 0, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uModel, 1, false, modelM, 0);
-            GLES30.glUniformMatrix4fv(shader.uMVP, 1, false, mvpM, 0);
-            GLES30.glUniform3f(shader.uTint, 1.15f, 1.12f, 0.92f);
-            bindTex(TextureManager.TEX_SIGN_LAB);
+            GLES30.glUniformMatrix4fv(shader.mModel, 1, false, modelM, 0);
+            GLES30.glUniformMatrix4fv(shader.mMVP, 1, false, mvpM, 0);
+            GLES30.glUniform3f(shader.mTint, 1.2f, 1.15f, 0.9f);
+            GLES30.glUniform1f(shader.mSpecPower, 0.45f);
             models.eqGeiger.draw();
         }
     }
@@ -612,10 +610,10 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES30.glDepthMask(false);
         GLES30.glDisable(GLES30.GL_CULL_FACE);
 
-        // 1. Police flashlight cones & Irradiated Dinosaur glowing green eyes!
+        // 1. Police flashlight cones
         for (GameWorld.EnemyState e : world.enemies) {
             if (e.kind == GameWorld.ENEMY_POLICE && camSector == FactoryMap.SECTOR_GROUND) {
-                Math3D.buildModelMatrix(modelM, e.x, e.y + 1.24f, e.z, e.yawDeg + 180f, 1f, 1f, 1f);
+                Math3D.buildModelMatrix(modelM, e.x, e.y + 1.28f, e.z, e.yawDeg + 180f, 1f, 1f, 1f);
                 Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
                 GLES30.glUniformMatrix4fv(shader.fxMVP, 1, false, mvpM, 0);
                 GLES30.glUniform4f(shader.fxColor,
@@ -623,12 +621,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
                         e.aiState == GameWorld.AI_CHASE ? 0.12f : 0.23f,
                         e.aiState == GameWorld.AI_CHASE ? 0.10f : 0.16f, 0.28f);
                 models.coneMesh.draw();
-            } else if (e.kind == GameWorld.ENEMY_CREATURE && camSector == FactoryMap.SECTOR_SUBSOIL) {
-                Math3D.buildModelMatrix(modelM, e.x, e.y, e.z, e.yawDeg, 1f, 1f, 1f);
-                Matrix.multiplyMM(mvpM, 0, vpM, 0, modelM, 0);
-                GLES30.glUniformMatrix4fv(shader.fxMVP, 1, false, mvpM, 0);
-                GLES30.glUniform4f(shader.fxColor, 0.35f, 1.0f, 0.22f, 0.92f);
-                models.creatureEyes.draw();
             }
         }
 
@@ -643,7 +635,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             models.coneMesh.draw();
         }
 
-        // 3. Subsoil infiltration drips
+        // 3. Subsoil ceiling drips
         if (camSector == FactoryMap.SECTOR_SUBSOIL) {
             for (FactoryMap.DripZone dz : world.map.dripZones) {
                 Math3D.buildModelMatrix(modelM, dz.x, dz.dropY, dz.z, 0f, 0.08f, 0.28f, 0.08f);

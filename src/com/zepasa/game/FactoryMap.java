@@ -369,32 +369,12 @@ public final class FactoryMap {
         builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 9.2f, 16.82f, 10.5f, 3.4f, 0, 1.0f);
         builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(0f, Y + 3.2f, 15.2f, 3.8f, 1.8f, 1, 0.95f);
 
-        // Detailed 3D Armored Extraction Van in the Front Yard (Z = 25.0)
-        addSolidBox(S, TextureManager.TEX_RUST, -3.2f, Y + 0.45f, 24.4f, 1.6f, Y + 2.45f, 26.8f, 0.4f, 0.95f); // cargo body
-        addSolidBox(S, TextureManager.TEX_RUST, 1.6f, Y + 0.45f, 24.5f, 3.3f, Y + 1.65f, 26.7f, 0.4f, 0.92f);  // front hood
-        addSolidBox(S, TextureManager.TEX_CONCRETE, 1.4f, Y + 1.60f, 24.6f, 2.3f, Y + 2.32f, 26.6f, 0.5f, 0.72f); // windshield cab
-        // 4 Van wheels
-        for (float wx : new float[]{-2.2f, 2.3f}) {
-            for (float wz : new float[]{24.35f, 26.85f}) {
-                builders[S][TextureManager.TEX_SUBSOIL].addCylinderY(wx, Y, wz, 0.45f, 0.32f, 8, 0.45f);
-            }
-        }
-        builders[S][TextureManager.TEX_SIGN_ZEPASA].addSign(-0.8f, Y + 1.55f, 24.34f, 2.4f, 1.1f, 1, 1.0f);
+        // Colliders for the real 3D Scitizia Extraction Van (drawn with van.zmesh at X=0, Z=25.4)
+        colliders.add(new Math3D.AABB(-3.2f, Y, 24.1f, 3.2f, Y + 2.2f, 26.7f, S));
 
-        // Detailed 3D Rusted Abandoned Cars in yard (body, cabin, raised open hood, 4 wheels — Reference Photo 2!)
-        float[][] carPos = {{-13.5f, 21.0f}, {13.0f, 21.5f}};
-        for (float[] cp : carPos) {
-            float cx = cp[0], cz = cp[1];
-            addSolidBox(S, TextureManager.TEX_RUST, cx - 2.3f, Y + 0.35f, cz - 1.0f, cx + 2.3f, Y + 1.15f, cz + 1.0f, 0.45f, 0.88f);
-            addSolidBox(S, TextureManager.TEX_RUST, cx - 1.0f, Y + 1.15f, cz - 0.88f, cx + 1.1f, Y + 1.85f, cz + 0.88f, 0.5f, 0.92f);
-            // Open engine hood angled up on one car
-            addVisualBox(S, TextureManager.TEX_RUST, cx - 2.2f, Y + 1.15f, cz - 0.85f, cx - 1.0f, Y + 1.95f, cz - 0.75f, 0.5f, 0.90f);
-            for (float wx : new float[]{cx - 1.45f, cx + 1.45f}) {
-                for (float wz : new float[]{cz - 1.05f, cz + 1.05f}) {
-                    builders[S][TextureManager.TEX_SUBSOIL].addCylinderY(wx, Y, wz, 0.36f, 0.25f, 7, 0.42f);
-                }
-            }
-        }
+        // Colliders for the 2 real 3D Scitizia Rusted Abandoned Sedans (drawn with car.zmesh)
+        colliders.add(new Math3D.AABB(-15.9f, Y, 20.0f, -11.1f, Y + 1.6f, 22.0f, S));
+        colliders.add(new Math3D.AABB(10.6f, Y, 20.5f, 15.4f, Y + 1.6f, 22.5f, S));
 
         // Exposed industrial ceiling beams inside Ground Lobby
         for (float bz = -20f; bz <= 12f; bz += 8f) {
@@ -423,7 +403,7 @@ public final class FactoryMap {
         addSolidBox(S, TextureManager.TEX_RUST, -9.5f, Y, -5.5f, -6.5f, Y + 1.7f, -2.5f, 0.5f, 0.88f);
         addSolidBox(S, TextureManager.TEX_RUST, 5.5f, Y, -15.5f, 9.5f, Y + 1.9f, -13.0f, 0.5f, 0.88f);
 
-        // Overgrown Tall Grass / Weed patches on Ground Floor (visual + loud rustling mechanic!)
+        // Overgrown Tall Grass / Weed patches on Ground Floor (rendered with real Quaternius 3D Bush_1.glb models!)
         float[][] grassCoords = {
                 {-7.5f, 11.5f, 3.2f}, {7.5f, 11.5f, 3.2f},
                 {-2.0f, 1.5f, 3.4f}, {4.5f, -4.0f, 3.0f},
@@ -433,13 +413,6 @@ public final class FactoryMap {
         };
         for (float[] g : grassCoords) {
             grassPatches.add(new GrassPatch(g[0], Y, g[1], g[2]));
-            for (int k = 0; k < 7; k++) {
-                float ang = k * 0.9f + g[0];
-                float rad = (k % 3) * (g[2] * 0.30f);
-                float gx = g[0] + (float) Math.cos(ang) * rad;
-                float gz = g[1] + (float) Math.sin(ang) * rad;
-                builders[S][TextureManager.TEX_GRASS].addGrassTuft(gx, Y, gz, 1.5f, 1.25f + (k % 2) * 0.35f, 0.95f);
-            }
         }
 
         // Ground ceiling (leaving open shafts where Upper fragile slabs sit above!)
