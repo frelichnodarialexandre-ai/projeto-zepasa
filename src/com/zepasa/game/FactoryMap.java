@@ -480,10 +480,13 @@ public final class FactoryMap {
         addSolidBox(S, TextureManager.TEX_CONCRETE, -W + 0.5f, Y, 7.7f, -12.7f, Y + 4.5f, 8.3f, 0.3f, 0.88f);
         addSolidBox(S, TextureManager.TEX_RUST, -19.5f, Y, 12.5f, -14.8f, Y + 0.95f, 14.3f, 0.5f, 0.88f);
 
-        // Reception Desk + CCTV Monitors
+        // Reception Desk + CCTV Monitors + Ground Security Terminal (Police Directive ZEP-POL-077)
         addSolidBox(S, TextureManager.TEX_CONCRETE, -4.2f, Y, 5.5f, 4.2f, Y + 1.15f, 6.8f, 0.4f, 0.88f);
         addProp(ModelLibrary.PROP_CCTV, S, -2.2f, Y + 1.15f, 6.1f, 15f, 1f, 0.95f, 1.05f, 0.95f, 0.45f);
         addProp(ModelLibrary.PROP_CCTV, S, 2.0f, Y + 1.15f, 6.1f, -20f, 1f, 0.95f, 1.05f, 0.95f, 0.45f);
+        terminals.add(new ComputerTerminal(terminals.size(), 0.0f, Y, 6.2f, S, 5));
+        // Locker Room Recorder Terminal (Previous Thief Crew's Warning Note REC-THIEF-03)
+        terminals.add(new ComputerTerminal(terminals.size(), -14.8f, Y, 10.6f, S, 7));
 
         // RANDOMIZED INTERIOR MAZE PARTITIONS & COVER CRATES (Different layout every match!)
         int partitionCount = 4 + sizeTier * 2 + r.nextInt(3);
@@ -621,9 +624,12 @@ public final class FactoryMap {
 
         // Preserved Supercomputer Terminals on this Upper Floor
         int loreA = (floorIndex == 0) ? 0 : 3;
-        int loreB = (floorIndex == 0) ? 2 : 5;
+        int loreB = (floorIndex == 0) ? 2 : 0;
         terminals.add(new ComputerTerminal(terminals.size(), 13.5f, Y, -5.5f + r.nextFloat() * 3f, S, loreA));
         terminals.add(new ComputerTerminal(terminals.size(), -13.5f, Y, -13.0f, S, loreB));
+        if (floorIndex == 0 && upperFloorCount == 1) {
+            terminals.add(new ComputerTerminal(terminals.size(), 12.5f, Y, -18.5f, S, 3));
+        }
 
         // Dim dying industrial lights
         if (floorIndex == 0) {
@@ -716,9 +722,12 @@ public final class FactoryMap {
         colliders.add(mainStairCollapse.blockerCollider);
         collapseZones.add(mainStairCollapse);
 
-        // Subsoil Terminals (including "Dinheiro. Fama. História.")
+        // Subsoil Terminals ("Dinheiro. Fama. História." + Água-Cimento + K-Pg Bio Dossier)
         terminals.add(new ComputerTerminal(terminals.size(), -13.5f, Y, -13.0f, S, 1));
         terminals.add(new ComputerTerminal(terminals.size(), -14.0f, Y, 10.5f, S, 4));
+        if (subsoilFloorCount == 1) {
+            terminals.add(new ComputerTerminal(terminals.size(), -14.5f, Y_FOSSIL_PIT, 19.5f, S, 6));
+        }
 
         // Eerie Subsoil Lighting: Warm cage lamp at LABORATÓRIO + pulsing blood-red stair lights + sickly green pit glow
         staticLights.add(new PointLight(-9.5f, Y + 3.6f, 3.85f, 1.65f, 0.96f, 0.36f, S, true));
@@ -744,7 +753,7 @@ public final class FactoryMap {
         addProp(ModelLibrary.PROP_BONES, S, 8.0f, Y, -10.0f, 180f, 1.3f, 0.85f, 0.80f, 0.65f, 0.12f);
         addProp(ModelLibrary.PROP_RUBBLE, S, -8.0f, Y, -14.0f, 60f, 1.5f, 0.65f, 0.64f, 0.62f, 0.1f);
         addProp(ModelLibrary.PROP_LAB_VESSEL, S, 10.0f, Y, -4.0f, -90f, 1.1f, 0.75f, 1.25f, 0.80f, 0.55f);
-        terminals.add(new ComputerTerminal(terminals.size(), 0.0f, Y, -14.5f, S, 5));
+        terminals.add(new ComputerTerminal(terminals.size(), 0.0f, Y, -14.5f, S, 6));
     }
 
     private void buildStaircases() {

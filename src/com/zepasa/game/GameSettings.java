@@ -21,6 +21,7 @@ public final class GameSettings {
     public boolean micEnabled = true;
     public String playerName = "Ladrão";
     public String languageCode = "";      // Empty = auto-detect device locale (default pt)
+    public int unlockedLoreMask = 0;      // Persistent bitmask of discovered Zepasa Dossier files
 
     public void load(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -30,6 +31,7 @@ public final class GameSettings {
         touchSensitivity = sp.getFloat("touch_sens", 1.0f);
         micEnabled = sp.getBoolean("mic_enabled", true);
         languageCode = sp.getString("lang_code", "");
+        unlockedLoreMask = sp.getInt("lore_mask", 0);
         playerName = sp.getString("player_name", "Player-" + (10 + (int) (Math.random() * 89)));
     }
 
@@ -42,8 +44,27 @@ public final class GameSettings {
                 .putFloat("touch_sens", touchSensitivity)
                 .putBoolean("mic_enabled", micEnabled)
                 .putString("lang_code", languageCode)
+                .putInt("lore_mask", unlockedLoreMask)
                 .putString("player_name", playerName)
                 .apply();
+    }
+
+    public void unlockLore(int loreId) {
+        if (loreId >= 0 && loreId < 30) {
+            unlockedLoreMask |= (1 << loreId);
+        }
+    }
+
+    public boolean isLoreUnlocked(int loreId) {
+        return loreId >= 0 && loreId < 30 && ((unlockedLoreMask & (1 << loreId)) != 0);
+    }
+
+    public int getUnlockedLoreCount() {
+        int count = 0;
+        for (int i = 0; i < LoreDatabase.ENTRIES.length; i++) {
+            if (isLoreUnlocked(i)) count++;
+        }
+        return count;
     }
 
     public float getFogEndDistance(int sector) {

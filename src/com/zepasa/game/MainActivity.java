@@ -259,12 +259,73 @@ public final class MainActivity extends Activity
             showJoinDialog();
         }));
 
+        card.addView(makeMenuBtn(Lang.f("btn_dossier", settings.getUnlockedLoreCount(), LoreDatabase.ENTRIES.length),
+                Color.rgb(34, 72, 54), v -> {
+            showDossierMenu(false);
+        }));
+
         card.addView(makeMenuBtn(Lang.t("btn_settings"), Color.rgb(48, 52, 50), v -> {
             showSettingsMenu(false);
         }));
 
         card.addView(makeMenuBtn(Lang.f("btn_language", Lang.getCurrentLabel()), Color.rgb(58, 48, 76), v -> {
             showLanguageMenu(false, false);
+        }));
+    }
+
+    private void showDossierMenu(boolean fromPause) {
+        LinearLayout card = makeModalCard(500);
+        card.setBackground(boxBg(Color.argb(248, 10, 18, 14), Color.rgb(198, 158, 56)));
+
+        TextView h = new TextView(this);
+        h.setText(Lang.t("dossier_title"));
+        h.setTextColor(Color.rgb(240, 212, 128));
+        h.setTextSize(17.5f);
+        h.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        h.setGravity(Gravity.CENTER);
+        card.addView(h);
+
+        TextView ph = new TextView(this);
+        ph.setText("\n" + Lang.t("dossier_prologue_hdr"));
+        ph.setTextColor(Color.rgb(112, 232, 145));
+        ph.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        ph.setTextSize(12.5f);
+        card.addView(ph);
+
+        TextView pb = new TextView(this);
+        pb.setText("\n" + Lang.t("dossier_prologue_body"));
+        pb.setTextColor(Color.rgb(218, 228, 218));
+        pb.setTextSize(12.4f);
+        card.addView(pb);
+
+        int unlockedCount = settings.getUnlockedLoreCount();
+        TextView fh = new TextView(this);
+        fh.setText(Lang.f("dossier_files_hdr", unlockedCount, LoreDatabase.ENTRIES.length));
+        fh.setTextColor(Color.rgb(235, 205, 118));
+        fh.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        fh.setTextSize(12.5f);
+        fh.setPadding(0, dp(4), 0, dp(4));
+        card.addView(fh);
+
+        for (LoreDatabase.LoreEntry entry : LoreDatabase.ENTRIES) {
+            boolean unlocked = settings.isLoreUnlocked(entry.id) || world.loreUnlocked[entry.id];
+            if (unlocked) {
+                card.addView(makeMenuBtn(Lang.f("dossier_read_btn", entry.code, entry.getTitle()),
+                        Color.rgb(24, 68, 44), v -> openLoreReaderModal(entry, false, true, fromPause)));
+            } else {
+                TextView lockedTv = new TextView(this);
+                lockedTv.setText(Lang.f("dossier_locked", entry.code));
+                lockedTv.setTextColor(Color.rgb(142, 148, 140));
+                lockedTv.setTypeface(Typeface.MONOSPACE);
+                lockedTv.setTextSize(11.5f);
+                lockedTv.setPadding(dp(8), dp(6), dp(8), dp(6));
+                card.addView(lockedTv);
+            }
+        }
+
+        card.addView(makeMenuBtn(Lang.t("dossier_close"), Color.rgb(74, 46, 40), v -> {
+            if (fromPause) showPauseMenu();
+            else showMainMenu();
         }));
     }
 
@@ -477,7 +538,7 @@ public final class MainActivity extends Activity
     }
 
     private void showPauseMenu() {
-        LinearLayout card = makeModalCard(360);
+        LinearLayout card = makeModalCard(370);
         TextView h = new TextView(this);
         h.setText(Lang.t("pause_title"));
         h.setTextColor(Color.rgb(240, 212, 128));
@@ -487,6 +548,8 @@ public final class MainActivity extends Activity
         card.addView(h);
 
         card.addView(makeMenuBtn(Lang.t("btn_resume"), Color.rgb(42, 88, 48), v -> closeModal()));
+        card.addView(makeMenuBtn(Lang.f("btn_dossier", settings.getUnlockedLoreCount(), LoreDatabase.ENTRIES.length),
+                Color.rgb(34, 72, 54), v -> showDossierMenu(true)));
         card.addView(makeMenuBtn(Lang.t("btn_video_ctrl"), Color.rgb(48, 56, 66), v -> showSettingsMenu(true)));
         card.addView(makeMenuBtn(Lang.t("btn_extract_end"), Color.rgb(122, 84, 28), v -> {
             closeModal();
@@ -503,36 +566,55 @@ public final class MainActivity extends Activity
     @Override
     public void onOpenComputerTerminal(LoreDatabase.LoreEntry lore, boolean waterDamaged) {
         runOnUiThread(() -> {
-            LinearLayout card = makeModalCard(490);
-            card.setBackground(boxBg(Color.argb(248, 8, 22, 12), Color.rgb(68, 224, 112)));
-
-            TextView hdr = new TextView(this);
-            hdr.setText(Lang.f("terminal_header", lore.code, lore.getDivision()));
-            hdr.setTextColor(Color.rgb(88, 245, 132));
-            hdr.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            hdr.setTextSize(13f);
-            card.addView(hdr);
-
-            TextView ttl = new TextView(this);
-            ttl.setText("\n" + lore.getTitle());
-            ttl.setTextColor(Color.rgb(235, 245, 165));
-            ttl.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            ttl.setTextSize(15f);
-            card.addView(ttl);
-
-            TextView body = new TextView(this);
-            String txt = lore.getBody() + Lang.f("terminal_radar", lore.getVaultHint());
-            if (waterDamaged) {
-                txt = Lang.t("terminal_water_warn") + txt;
-            }
-            body.setText("\n" + txt);
-            body.setTextColor(Color.rgb(148, 232, 165));
-            body.setTypeface(Typeface.MONOSPACE);
-            body.setTextSize(12.2f);
-            card.addView(body);
-
-            card.addView(makeMenuBtn(Lang.t("btn_close_terminal"), Color.rgb(24, 78, 40), v -> closeModal()));
+            settings.unlockLore(lore.id);
+            settings.save(this);
+            openLoreReaderModal(lore, waterDamaged, false, false);
         });
+    }
+
+    private void openLoreReaderModal(LoreDatabase.LoreEntry lore, boolean waterDamaged,
+                                     boolean returnToDossier, boolean dossierFromPause) {
+        LinearLayout card = makeModalCard(510);
+        card.setBackground(boxBg(Color.argb(250, 7, 20, 11), Color.rgb(68, 224, 112)));
+
+        TextView hdr = new TextView(this);
+        hdr.setText(Lang.f("terminal_header", lore.code, lore.getDivision()));
+        hdr.setTextColor(Color.rgb(88, 245, 132));
+        hdr.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        hdr.setTextSize(12.5f);
+        card.addView(hdr);
+
+        TextView meta = new TextView(this);
+        meta.setText(lore.getMeta());
+        meta.setTextColor(Color.rgb(138, 198, 152));
+        meta.setTypeface(Typeface.MONOSPACE);
+        meta.setTextSize(10.8f);
+        meta.setPadding(0, dp(3), 0, dp(2));
+        card.addView(meta);
+
+        TextView ttl = new TextView(this);
+        ttl.setText("\n" + lore.getTitle());
+        ttl.setTextColor(Color.rgb(242, 245, 155));
+        ttl.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        ttl.setTextSize(15f);
+        card.addView(ttl);
+
+        TextView body = new TextView(this);
+        String txt = lore.getBody() + Lang.f("terminal_radar", lore.getVaultHint());
+        if (waterDamaged) {
+            txt = Lang.t("terminal_water_warn") + txt;
+        }
+        body.setText("\n" + txt);
+        body.setTextColor(Color.rgb(162, 238, 178));
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextSize(12.0f);
+        card.addView(body);
+
+        String closeLabel = returnToDossier ? Lang.t("btn_back") : Lang.t("btn_close_terminal");
+        card.addView(makeMenuBtn(closeLabel, Color.rgb(24, 78, 40), v -> {
+            if (returnToDossier) showDossierMenu(dossierFromPause);
+            else closeModal();
+        }));
     }
 
     @Override

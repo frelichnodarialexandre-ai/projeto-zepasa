@@ -1973,6 +1973,11 @@ LANGS = {
     }
 }
 
+# Merge rich 8-document lore & Dossier UI strings from lore_content.py
+from lore_content import LORE_PACKS
+for code, lore_map in LORE_PACKS.items():
+    LANGS[code].update(lore_map)
+
 # Validate key parity & printf format specifiers across all languages!
 fmt_re = re.compile(r'%(?:\.\d+)?[sdf%]')
 ref_keys = set(LANGS["pt"].keys())
